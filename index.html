@@ -842,13 +842,13 @@ let touchRun = false;
 const keys = {};
 const joystick = new THREE.Vector2();
 
-const spawn = new THREE.Vector3(-15, 0, 24);
+const spawn = new THREE.Vector3(-12, 0, 12);
 
 const bounds = {
     minX: -255,
     maxX: 365,
     minZ: -260,
-    maxZ: 320
+    maxZ: 400
 };
 
 let seed = 4832;
@@ -955,9 +955,11 @@ function addCollider(x, z, w, d) {
     });
 }
 
-function registerBuilding(x, z, w, d, color = "#8e7567") {
-    addCollider(x, z, w, d);
-    mapBuildings.push({ x, z, w, d, color });
+function registerBuilding(x, z, w, d, color = "#8e7567", rot = 0, mw = w, md = d) {
+    const ew = Math.abs(mw * Math.cos(rot)) + Math.abs(md * Math.sin(rot));
+    const ed = Math.abs(mw * Math.sin(rot)) + Math.abs(md * Math.cos(rot));
+    addCollider(x, z, rot ? ew : w, rot ? ed : d);
+    mapBuildings.push({ x, z, w: mw, d: md, color, rot });
 }
 
 function makeBrickTexture(
@@ -1239,48 +1241,30 @@ groundPlane(
 );
 
 const plazaTexture = makeBrickTexture("#a65f50", "#b99a87", 16, 8);
-plazaTexture.repeat.set(13, 11);
+plazaTexture.repeat.set(8.5, 6.5);
 
 const plazaMat = material(0xffffff, {
     map: plazaTexture
 });
 
-groundPlane(76, 64, 0, 0, plazaMat, 0.055);
+groundPlane(50, 38, -12, 8, plazaMat, 0.055);
 
-path(-210, 35, 255, 35, 8);
-path(-220, -110, 225, -110, 9);
-path(-75, -220, -75, 240, 7);
-path(65, -215, 65, 235, 7);
-path(-200, 130, 245, 130, 8);
-path(-170, -190, -170, 220, 7);
-path(185, -200, 185, 270, 8);
-
-path(0, 30, 0, 220, 16);
-path(0, -30, 0, -115, 9);
-path(-75, 0, -38, 0, 12);
-path(38, 0, 65, 0, 12);
-path(65, 35, 185, 130, 7);
-path(185, 130, 280, 170, 8);
-path(65, -110, 185, -40, 5);
-path(-75, -110, 65, -40, 5);
-path(-170, 130, -75, 35, 5);
-path(185, -110, 260, -110, 7);
-
-path(-245, -225, 315, -225, 13, mats.asphalt);
-path(-245, -225, -245, 300, 13, mats.asphalt);
-path(315, -225, 315, 290, 12, mats.asphalt);
-
-for (let x = -230; x < 310; x += 12) {
-    box(5, 0.02, 0.18, x, 0.075, -225, mats.gold, scene, false);
-}
-
-for (let z = -210; z < 295; z += 12) {
-    box(0.18, 0.02, 5, -245, 0.075, z, mats.gold, scene, false);
-}
+// Walkways laid out from real UW campus geometry (OpenStreetMap footprints, Red Square origin, 1 unit = 2 m).
+path(-4, 27, 60, 123, 12);            // Red Square toward Drumheller Fountain (Rainier Vista)
+path(60, 123, 285, 300, 9);           // Rainier Vista toward Husky Stadium
+path(30, -24, 160, -24, 7);           // north of Suzzallo toward the HUB
+path(160, -24, 160, 14, 7);
+path(-38, 8, -62, 8, 6);              // Red Square west side
+path(92, 54, 92, 165, 6);             // Allen Library to Guggenheim
+path(21, -117, 50, -90, 6);           // Denny Hall to the Quad
+path(82, -27, 82, -24, 5);
+path(150, 125, 165, 125, 4);
+path(200, 14, 342, 150, 6);           // HUB toward Union Bay
+path(165, 140, 200, 14, 4);
 
 landmark(
     "Red Square",
-    0, 0, 30, 5,
+    -12, 8, 28, 5,
     "The historic brick heart of campus."
 );
 
@@ -1406,9 +1390,11 @@ function building({
     floors = 3,
     description,
     color = "#97745e",
-    entranceSide = 1
+    entranceSide = 1,
+    rot = 0
 }) {
     const g = groupAt(x, 0, z);
+    g.rotation.y = rot;
 
     box(w, h, d, 0, h / 2, 0, wall, g);
     box(w + 0.7, 0.65, d + 0.7, 0, 0.32, 0, mats.stone, g);
@@ -1482,7 +1468,7 @@ function building({
         g, entranceSide === 1 ? 0 : Math.PI
     );
 
-    registerBuilding(x, z, w + 0.5, d + 0.5, color);
+    registerBuilding(x, z, w + 0.5, d + 0.5, color, rot);
 
     landmark(
         name,
@@ -1502,9 +1488,10 @@ function building({
 $("loading-bar").style.width = "30%";
 
 function createSuzzallo() {
-    const x = 62;
-    const z = 0;
+    const x = 40;
+    const z = 14;
     const g = groupAt(x, 0, z);
+    g.rotation.y = -26 * Math.PI / 180;
 
     // The primary facade faces west toward Red Square.
     const facade = groupAt(0, 0, 0, g);
@@ -1639,7 +1626,7 @@ function createSuzzallo() {
         facade
     );
 
-    registerBuilding(x, z, d, w, "#b7a58b");
+    registerBuilding(x, z, d, w, "#b7a58b", -26 * Math.PI / 180, d, w);
 
     landmark(
         "Suzzallo Library",
@@ -1654,92 +1641,103 @@ createSuzzallo();
    OTHER CAMPUS BUILDINGS
    ========================================================= */
 
+/* =========================================================
+   OTHER CAMPUS BUILDINGS (positions from real UW footprints)
+   ========================================================= */
+
 building({
     name: "Kane Hall",
-    x: -4,
-    z: -57,
-    w: 58,
-    d: 29,
+    x: 7,
+    z: -31,
+    w: 36,
+    d: 22,
     h: 19,
     floors: 4,
+    rot: 0.4363,
     wall: material(0xa7a398),
-    description: "One of UW's main lecture hall buildings.",
-    color: "#aaa69b"
+    color: "#aaa69b",
+    description: "One of UW's main lecture hall buildings, on the north side of Red Square."
 });
 
 building({
     name: "Allen Library",
-    x: 110,
-    z: -12,
-    w: 45,
-    d: 54,
+    x: 88,
+    z: 27,
+    w: 30,
+    d: 46,
     h: 22,
     floors: 4,
+    rot: -0.1222,
     wall: material(0xc1b7a4),
-    description: "A major research library adjoining Suzzallo.",
-    color: "#c1b7a4"
+    color: "#c1b7a4",
+    description: "The library wing just east of Suzzallo."
 });
 
 building({
     name: "Mary Gates Hall",
-    x: 61,
-    z: 83,
-    w: 49,
-    d: 34,
+    x: 60,
+    z: 69,
+    w: 31,
+    d: 44,
     h: 18,
     floors: 3,
+    rot: -0.4014,
     roof: "gable",
     entranceSide: -1,
-    description: "Home to undergraduate academic programs."
+    description: "Home to undergraduate academic programs, south of Suzzallo."
 });
 
 building({
     name: "Husky Union Building",
-    x: 155,
-    z: 43,
-    w: 54,
-    d: 43,
+    x: 159,
+    z: 44,
+    w: 34,
+    d: 60,
     h: 17,
     floors: 3,
-    description: "The HUB, a gathering place for student life."
+    rot: 0.1920,
+    description: "The HUB, east of Red Square."
 });
 
 building({
     name: "Mechanical Engineering Building",
-    x: 133,
-    z: 104,
-    w: 44,
-    d: 32,
+    x: 181,
+    z: 130,
+    w: 30,
+    d: 40,
     h: 18,
     floors: 3,
+    rot: 0.0349,
     description: "Classrooms, laboratories and mechanical engineering."
 });
 
 building({
     name: "Guggenheim Hall",
-    x: 104,
-    z: 169,
-    w: 44,
-    d: 30,
+    x: 116,
+    z: 97,
+    w: 22,
+    d: 26,
     h: 17,
     floors: 3,
+    rot: -0.4363,
     roof: "gable",
     entranceSide: -1,
-    description: "A historic home of engineering at UW."
+    description: "A historic home of aeronautics and engineering at UW."
 });
 
 building({
     name: "Denny Hall",
-    x: -43,
-    z: -181,
-    w: 48,
-    d: 27,
+    x: 21,
+    z: -132,
+    w: 30,
+    d: 28,
     h: 20,
     floors: 3,
+    rot: -0.1222,
     wall: mats.stone,
     roof: "gable",
-    description: "The oldest surviving building on the Seattle campus.",
-    color: "#c1ae92"
+    color: "#c1ae92",
+    description: "The oldest surviving building on the Seattle campus."
 });
 
 /* =========================================================
@@ -1747,8 +1745,8 @@ building({
    ========================================================= */
 
 function createFountain() {
-    const x = 0;
-    const z = 114;
+    const x = 60;
+    const z = 123;
     const g = groupAt(x, 0, z);
     const radius = 19;
 
@@ -1982,8 +1980,8 @@ function pine(x, z, size = 1) {
    ========================================================= */
 
 function createQuad() {
-    const x = -5;
-    const z = -121;
+    const x = 82;
+    const z = -68;
 
     groundPlane(
         91, 82, x, z,
@@ -2049,8 +2047,8 @@ createQuad();
 $("loading-bar").style.width = "55%";
 
 function createStadium() {
-    const x = 244;
-    const z = 202;
+    const x = 285;
+    const z = 314;
     const g = groupAt(x, 0, z);
 
     const concrete = material(0xb1b0ac);
@@ -2241,13 +2239,13 @@ function createLake() {
     path(345, -210, 345, 300, 5);
 
     // Dock.
-    box(38, 0.6, 8, 377, 0.6, 85, mats.wood);
+    box(38, 0.6, 8, 377, 0.6, 150, mats.wood);
 
     for (let i = 0; i < 6; i++) {
         for (const side of [-1, 1]) {
             cylinder(
                 0.25, 0.25, 2.5,
-                360 + i * 6.5, 1, 85 + side * 3.6,
+                360 + i * 6.5, 1, 150 + side * 3.6,
                 mats.wood
             );
         }
@@ -2283,7 +2281,7 @@ function createLake() {
 
     landmark(
         "Union Bay",
-        342, 85, 24, 8,
+        342, 150, 24, 8,
         "The Lake Washington waterfront beside campus."
     );
 }
@@ -2380,7 +2378,7 @@ function createMountain(x, z, radius, height, snowLine = 0.58) {
     );
 }
 
-createMountain(180, 1420, 430, 420, 0.42);
+createMountain(760, 1250, 430, 420, 0.42);
 createMountain(-250, 1520, 320, 170, 0.85);
 createMountain(580, 1560, 340, 185, 0.8);
 
@@ -2467,33 +2465,33 @@ function bollard(x, z) {
     cylinder(0.17, 0.2, 0.85, x, 0.425, z, mats.stone);
 }
 
-for (let z = 43; z < 220; z += 22) {
-    lamp(-10, z);
-    lamp(10, z);
-
-    if (Math.abs(z - 114) > 26) {
-        bench(-14, z, Math.PI / 2);
-        bench(14, z, -Math.PI / 2);
+for (let t = 0.1; t < 1; t += 0.1) {
+    const lx = -4 + 64 * t;
+    const lz = 27 + 96 * t;
+    if (Math.hypot(lx - 60, lz - 123) < 26) continue;
+    lamp(lx - 8, lz);
+    lamp(lx + 8, lz);
+    if (t > 0.15 && t < 0.75) {
+        bench(lx - 10, lz, Math.PI / 2);
+        bench(lx + 10, lz, -Math.PI / 2);
     }
 }
 
-for (let x = -30; x <= 30; x += 15) {
-    bollard(x, 32);
+for (let x = -30; x <= 4; x += 11) {
+    bollard(x, 28);
 }
 
-banner(-30, 29);
-banner(30, 29);
-banner(-30, -29);
-banner(30, -29);
+banner(-34, 26);
+banner(8, 26);
+banner(-34, -10);
+banner(8, -10);
 
-for (let x = -155; x <= 275; x += 28) {
-    lamp(x, -116);
-    lamp(x, 136);
+for (let x = 0; x <= 150; x += 28) {
+    lamp(x + 30, -20);
 }
 
 for (let i = 0; i < 5; i++) {
-    bench(-25 + i * 12, -150);
-    bench(-25 + i * 12, -91, Math.PI);
+    bench(55 + i * 12, -27);
 }
 
 /* =========================================================
@@ -2513,9 +2511,9 @@ function pointSegmentDistance(px, pz, ax, az, bx, bz) {
 }
 
 function canPlant(x, z) {
-    if (Math.abs(x) < 43 && Math.abs(z) < 38) return false;
-    if (Math.abs(x + 5) < 50 && Math.abs(z + 121) < 45) return false;
-    if (Math.hypot(x, z - 114) < 25) return false;
+    if (Math.abs(x + 12) < 30 && Math.abs(z - 8) < 24) return false;
+    if (Math.abs(x - 82) < 50 && Math.abs(z + 68) < 45) return false;
+    if (Math.hypot(x - 60, z - 123) < 25) return false;
 
     for (const c of colliders) {
         if (c.circle) {
@@ -2553,9 +2551,9 @@ function canPlant(x, z) {
 
 let planted = 0;
 
-for (let i = 0; i < 2200 && planted < 160; i++) {
+for (let i = 0; i < 3000 && planted < 210; i++) {
     const x = range(-225, 340);
-    const z = range(-215, 290);
+    const z = range(-215, 390);
 
     if (!canPlant(x, z)) continue;
 
@@ -2568,11 +2566,12 @@ for (let i = 0; i < 2200 && planted < 160; i++) {
     planted++;
 }
 
-for (const side of [-1, 1]) {
-    for (let z = 47; z < 225; z += 20) {
-        if (Math.abs(z - 114) > 25) {
-            tree(side * 23, z, 0.95);
-        }
+for (let t = 0.12; t < 0.92; t += 0.1) {
+    // Tree lines along Rainier Vista.
+    for (const side of [-1, 1]) {
+        const tx = -4 + 64 * t + side * 12;
+        const tz = 27 + 96 * t;
+        if (Math.hypot(tx - 60, tz - 123) > 26) tree(tx, tz, 0.95);
     }
 }
 
@@ -3069,7 +3068,7 @@ createLandmarkList();
 const mapCanvas = $("minimap");
 const mapCtx = mapCanvas.getContext("2d");
 const mapSize = mapCanvas.width;
-const mapWorldSize = 650;
+const mapWorldSize = 700;
 
 function mapX(x) {
     return (x + 270) / mapWorldSize * mapSize;
@@ -3110,10 +3109,10 @@ function drawMinimap() {
     // Red Square.
     ctx.fillStyle = "#a96454";
     ctx.fillRect(
-        mapX(-38),
-        mapZ(-32),
-        mapLength(76),
-        mapLength(64)
+        mapX(-37),
+        mapZ(-11),
+        mapLength(50),
+        mapLength(38)
     );
 
     // Trees.
@@ -3126,30 +3125,22 @@ function drawMinimap() {
 
     // Buildings.
     for (const b of mapBuildings) {
+        ctx.save();
+        ctx.translate(mapX(b.x), mapZ(b.z));
+        ctx.rotate(-(b.rot || 0));
         ctx.fillStyle = b.color;
-
-        ctx.fillRect(
-            mapX(b.x - b.w / 2),
-            mapZ(b.z - b.d / 2),
-            mapLength(b.w),
-            mapLength(b.d)
-        );
-
+        ctx.fillRect(-mapLength(b.w) / 2, -mapLength(b.d) / 2, mapLength(b.w), mapLength(b.d));
         ctx.strokeStyle = "#00000022";
         ctx.lineWidth = 1;
-        ctx.strokeRect(
-            mapX(b.x - b.w / 2),
-            mapZ(b.z - b.d / 2),
-            mapLength(b.w),
-            mapLength(b.d)
-        );
+        ctx.strokeRect(-mapLength(b.w) / 2, -mapLength(b.d) / 2, mapLength(b.w), mapLength(b.d));
+        ctx.restore();
     }
 
     // Stadium field.
     ctx.fillStyle = "#4b9958";
     ctx.fillRect(
-        mapX(220),
-        mapZ(156),
+        mapX(261),
+        mapZ(268),
         mapLength(48),
         mapLength(92)
     );
@@ -3157,7 +3148,7 @@ function drawMinimap() {
     // Fountain.
     ctx.fillStyle = "#65b9d2";
     ctx.beginPath();
-    ctx.arc(mapX(0), mapZ(114), mapLength(19), 0, Math.PI * 2);
+    ctx.arc(mapX(60), mapZ(123), mapLength(19), 0, Math.PI * 2);
     ctx.fill();
 
     // Landmark markers.
