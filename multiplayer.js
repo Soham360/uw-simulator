@@ -60,8 +60,9 @@ modal.id = "mp-modal";
 modal.innerHTML = `<div id="mp-card">
 <h3>Multiplayer lobby</h3>
 <label>Your name</label><input id="mp-name" maxlength="16" placeholder="Husky" autocomplete="off">
-<label>Lobby code (share it so friends join the same lobby)</label><input id="mp-code" maxlength="24" placeholder="e.g. quad42" autocomplete="off">
+<label>You join the public lobby by default. Enter a code, or make a private lobby and share its link.</label><input id="mp-code" maxlength="24" placeholder="e.g. quad42" autocomplete="off">
 <div class="row"><button id="mp-join">Join lobby</button><button id="mp-public" class="alt">Public lobby</button></div>
+<div class="row"><button id="mp-private" class="alt">New private lobby + copy link</button></div>
 <div class="row"><button id="mp-copy" class="alt">Copy invite link</button><button id="mp-leave" class="alt">Leave</button><button id="mp-close" class="alt">Close</button></div>
 <div id="mp-status"></div></div>`;
 document.body.appendChild(modal);
@@ -236,6 +237,12 @@ function handle(msg, fromId) {
         if (r) sys(r.name + " left");
         dropRemote(id);
     } else if (msg.t === "full") {
+        const pm = /^public(?:-(\d+))?$/.exec(lobby);
+        if (pm) { // public lobby full: roll over to the next public lobby
+            const next = "public-" + ((pm[1] ? +pm[1] : 1) + 1);
+            leave(true).then(() => { setStatus("Public lobby was full, joining another."); join(next, true); });
+            return;
+        }
         setStatus("This lobby is full (8 players max).");
         leave(true);
     }
@@ -306,6 +313,7 @@ function teardown() {
 }
 let peerObj = null;
 
+const isPublic = c => /^public(-\d+)?$/.test(c);
 async function join(code, quiet) {
     code = clean(code, 24).replace(/ /g, "-").toLowerCase();
     if (!code) { setStatus("Enter a lobby code first."); return; }
@@ -343,7 +351,8 @@ async function join(code, quiet) {
             }
         });
         localStorage.setItem("uw-name", clean($("mp-name").value, 16));
-        history.replaceState(null, "", "#lobby=" + code);
+        if (isPublic(code)) history.replaceState(null, "", location.pathname + location.search);
+        else history.replaceState(null, "", "#lobby=" + code);
     } catch (e) {
         console.warn("multiplayer join failed", e);
         teardown();
@@ -378,9 +387,20 @@ btn.addEventListener("click", () => { modal.classList.add("show"); $("mp-code").
 $("mp-close").addEventListener("click", () => modal.classList.remove("show"));
 $("mp-join").addEventListener("click", () => join($("mp-code").value));
 $("mp-public").addEventListener("click", () => { $("mp-code").value = "public"; join("public"); });
+$("mp-private").addEventListener("click", async () => {
+    const chars = "abcdefghjkmnpqrstuvwxyz23456789";
+    let code = "p-";
+    for (let i = 0; i < 6; i++) code += chars[Math.floor(Math.random() * chars.length)];
+    $("mp-code").value = code;
+    await join(code);
+    const url = location.origin + location.pathname + "#lobby=" + code;
+    try { await navigator.clipboard.writeText(url); setStatus("Private lobby created. Invite link copied: " + url); }
+    catch (e) { setStatus("Private lobby created. Share this link: " + url); }
+});
 $("mp-leave").addEventListener("click", () => leave(false));
 $("mp-copy").addEventListener("click", async () => {
     if (!lobby) { setStatus("Join a lobby first."); return; }
+    if (isPublic(lobby)) { setStatus("You are in the public lobby. Tap \"New private lobby\" to get a link for just your friends."); return; }
     const url = location.origin + location.pathname + "#lobby=" + lobby;
     try { await navigator.clipboard.writeText(url); setStatus("Invite link copied."); }
     catch (e) { setStatus(url); }
@@ -424,5 +444,7 @@ setInterval(() => {
 }, 1000 / SEND_HZ);
 
 const m = /#lobby=([\w-]{1,24})/.exec(location.hash);
+// Public lobby by default; an invite link (#lobby=CODE) goes to that private lobby instead.
 if (m) { $("mp-code").value = m[1]; join(m[1]); }
+else { $("mp-code").value = "public"; join("public", true); }
 window.__mp = { join, leave, remotes, say, get role() { return role; } };
