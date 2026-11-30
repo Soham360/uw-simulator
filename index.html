@@ -1280,6 +1280,8 @@ for (let i = 0; i < 22; i++) {
 
 const grassMeshes = [];
 const PAVED = { Ground: 0, Grass: 0.012, ShoreGround: 0.005, ShoreGrass: 0.012, Wetland: 0.012, ShoreSand: 0.015, Road: 0.02, Court: 0.025, Track: 0.025, Walk: 0.03, Paving: 0.04, Tile: 0.045, Brick: 0.05, BrickPath: 0.055, BrickPale: 0.06, BrickWarm: 0.06, BrickBand: 0.07, StoneEdge: 0.065, StoneJoint: 0.075 };
+// Natural ground layers share one flat grass colour so overlapping patches blend into a single lawn.
+const NATURAL_GROUND = /^(Ground|Grass|ShoreGround|ShoreGrass|Wetland)$/;
 let _paveTex;
 function paveTexture() {
     if (_paveTex) return _paveTex;
@@ -1351,7 +1353,7 @@ function paveTexture() {
             }
             if (ix) ix.needsUpdate = true;
             o.material = new THREE.MeshStandardMaterial({
-                color: new THREE.Color(color).multiplyScalar(/Brick|Tile/.test(name) ? 1.7 : name === "Ground" ? 0.8 : 1),
+                color: NATURAL_GROUND.test(name) ? new THREE.Color(0x7b9d5b) : new THREE.Color(color).multiplyScalar(/Brick|Tile/.test(name) ? 1.7 : 1),
                 map: /Brick|Tile/.test(name) ? paveTexture() : null,
                 roughness: 0.95, metalness: 0,
                 polygonOffset: true, polygonOffsetFactor: -layer * 40, polygonOffsetUnits: -layer * 40,
