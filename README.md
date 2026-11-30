@@ -6,6 +6,8 @@ A 3D, explorable University of Washington (Seattle) campus. Walk a 3D character 
 
 Canada geese graze on the Quad lawns, honk softly when startled, and fly off if you get close (they glide back in after a while). Honks get quieter with distance and play after you press Start, so they follow browser audio rules.
 
+Multiplayer: you join the public lobby automatically, with live chat (press Enter to type). Open the Multiplayer pill under the minimap and tap "New private lobby + copy link" to get an invite link (it ends in `#lobby=CODE`) for just your friends. Up to 8 players per lobby; a full public lobby rolls over to the next one. It is peer-to-peer (WebRTC) through the free public PeerJS signalling server (0.peerjs.com) and the jsDelivr CDN, with no server of mine. If either is down, or your network blocks WebRTC (some school, corporate or mobile networks), multiplayer will not connect but single-player still works. Anyone with a lobby code can join, and chat is not stored or moderated.
+
 Controls: WASD to move, Shift to run, Space to jump, drag to look around, scroll to zoom. On mobile, use the joystick.
 
 ## Credits
