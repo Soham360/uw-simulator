@@ -4,2892 +4,3732 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
 <meta name="theme-color" content="#4b2e83">
-<title>UW SIMULATOR</title>
+<title>UW Simulator</title>
 
-<link
-    rel="stylesheet"
-    href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"
-/>
+<script type="importmap">
+{
+    "imports": {
+        "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js"
+    }
+}
+</script>
 
 <style>
-:root {
-    --purple: #4b2e83;
-    --purple-dark: #24143f;
-    --purple-light: #7655b5;
-    --gold: #b7a57a;
-    --cream: #f5eedc;
-    --white: #ffffff;
-    --panel: rgba(28, 17, 48, 0.94);
-}
-
-* {
-    box-sizing: border-box;
-    -webkit-tap-highlight-color: transparent;
-}
-
-html, body {
-    margin: 0;
-    width: 100%;
-    height: 100%;
-    overflow: hidden;
-    font-family: Arial, Helvetica, sans-serif;
-    background: var(--purple-dark);
-    color: white;
-    overscroll-behavior: none;
-}
-
-button, input, select {
-    font: inherit;
-}
-
-button {
-    cursor: pointer;
-    touch-action: manipulation;
-}
-
-button:focus-visible {
-    outline: 3px solid white;
-    outline-offset: 5px;
-}
-
-.hidden {
-    display: none !important;
-}
-
-#map {
-    position: absolute;
-    inset: 0;
-    z-index: 0;
-    background: #dcded5;
-}
-
-.leaflet-tile-pane {
-    filter: saturate(0.8) contrast(0.96);
-}
-
-.leaflet-container {
-    font-family: inherit;
-}
-
-.leaflet-control-attribution {
-    font-size: 10px !important;
-}
-
-.screen {
-    position: absolute;
-    inset: 0;
-    z-index: 1000;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    flex-direction: column;
-    padding: 24px;
-}
-
-.eyebrow {
-    color: var(--gold);
-    font-weight: 800;
-    font-size: 12px;
-    letter-spacing: 5px;
-    text-transform: uppercase;
-}
-
-.main-button {
-    border: none;
-    border-radius: 7px;
-    background: var(--gold);
-    color: var(--purple-dark);
-    padding: 17px 30px;
-    width: 100%;
-    font-size: 17px;
-    font-weight: 900;
-    letter-spacing: 2px;
-    box-shadow: 0 5px 0 #88764d;
-    transition: transform 0.15s, background 0.15s;
-}
-
-.main-button:hover {
-    background: #d4c49c;
-    transform: translateY(-2px);
-}
-
-.main-button:active {
-    transform: translateY(3px);
-    box-shadow: 0 2px 0 #88764d;
-}
-
-.secondary-button {
-    border: 2px solid rgba(255,255,255,0.32);
-    border-radius: 7px;
-    color: white;
-    background: rgba(255,255,255,0.08);
-    padding: 15px 20px;
-    width: 100%;
-    font-size: 14px;
-    font-weight: 800;
-    letter-spacing: 1.5px;
-    transition: background 0.2s;
-}
-
-.secondary-button:hover {
-    background: rgba(255,255,255,0.18);
-}
-
-/* LOADING SCREEN */
-
-#loading-screen {
-    background: var(--purple-dark);
-    z-index: 5000;
-}
-
-.loading-w {
-    font-family: Georgia, serif;
-    font-size: 108px;
-    font-weight: 900;
-    color: var(--gold);
-    animation: loadingPulse 1.3s ease-in-out infinite;
-}
-
-@keyframes loadingPulse {
-    50% {
-        opacity: 0.45;
-        transform: scale(0.94);
-    }
-}
-
-.loading-track {
-    width: min(290px, 75vw);
-    height: 6px;
-    border-radius: 10px;
-    overflow: hidden;
-    background: rgba(255,255,255,0.12);
-    margin: 22px 0 12px;
-}
-
-#loading-bar {
-    height: 100%;
-    width: 0%;
-    background: var(--gold);
-    transition: width 0.25s;
-}
-
-#loading-status {
-    font-size: 12px;
-    letter-spacing: 2px;
-    color: #c9bfd9;
-}
-
-/* TITLE SCREEN */
-
-#title-screen {
-    background:
-        radial-gradient(
-            ellipse at center,
-            rgba(75,46,131,0.77),
-            rgba(23,13,43,0.96)
-        );
-}
-
-.title-content {
-    width: min(480px, 100%);
-    text-align: center;
-    position: relative;
-    z-index: 2;
-}
-
-.university-w {
-    font-family: Georgia, "Times New Roman", serif;
-    font-size: clamp(95px, 19vw, 160px);
-    line-height: 0.95;
-    font-weight: 900;
-    color: var(--gold);
-    text-shadow: 0 7px 0 rgba(0,0,0,0.18);
-}
-
-.game-title {
-    font-size: clamp(42px, 9vw, 76px);
-    line-height: 0.92;
-    margin: 22px 0 10px;
-    letter-spacing: -3px;
-    font-weight: 1000;
-}
-
-.game-title span {
-    display: block;
-    color: var(--gold);
-}
-
-.subtitle {
-    font-size: 13px;
-    letter-spacing: 4px;
-    color: #ddd2ec;
-    margin: 19px 0 28px;
-}
-
-#menu-character {
-    height: 100px;
-    display: flex;
-    justify-content: center;
-    align-items: center;
-    animation: floatCharacter 2s ease-in-out infinite;
-}
-
-@keyframes floatCharacter {
-    50% {
-        transform: translateY(-7px);
-    }
-}
-
-.title-buttons {
-    display: grid;
-    gap: 15px;
-    width: min(320px, 100%);
-    margin: 20px auto;
-}
-
-.menu-help {
-    font-size: 12px;
-    color: #c6b8dc;
-    line-height: 1.8;
-}
-
-.footer {
-    position: absolute;
-    bottom: 16px;
-    left: 12px;
-    right: 12px;
-    text-align: center;
-    font-size: 10px;
-    color: #b9aacd;
-}
-
-.footer a {
-    color: inherit;
-}
-
-.petal {
-    position: absolute;
-    top: -25px;
-    width: 12px;
-    height: 8px;
-    border-radius: 80% 20% 70% 30%;
-    background: #f3b7ce;
-    pointer-events: none;
-    opacity: 0.5;
-    animation: petalFall linear infinite;
-}
-
-@keyframes petalFall {
-    from {
-        transform: translate(0, -30px) rotate(0deg);
-    }
-    to {
-        transform: translate(130px, 110vh) rotate(630deg);
-    }
-}
-
-/* CHARACTER CUSTOMIZATION */
-
-#customize-screen {
-    background: rgba(20,11,36,0.95);
-}
-
-.customize-panel {
-    width: min(680px, 100%);
-    max-height: 92vh;
-    overflow-y: auto;
-    border: 1px solid rgba(183,165,122,0.35);
-    border-radius: 18px;
-    background: var(--purple-dark);
-    padding: 28px;
-}
-
-.customize-panel h2 {
-    font-size: clamp(20px, 5vw, 30px);
-    margin: 8px 0 22px;
-}
-
-.customize-layout {
-    display: grid;
-    grid-template-columns: 190px 1fr;
-    gap: 25px;
-}
-
-.preview-box {
-    min-height: 240px;
-    background:
-        radial-gradient(
-            ellipse at center,
-            #644799,
-            #342052
-        );
-    border-radius: 12px;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-}
-
-#character-preview {
-    filter: drop-shadow(0 10px 8px rgba(0,0,0,0.2));
-}
-
-.field-label {
-    display: block;
-    margin: 14px 0 9px;
-    font-size: 11px;
-    font-weight: 800;
-    letter-spacing: 1.8px;
-    color: var(--gold);
-}
-
-#player-name, #hair-style {
-    width: 100%;
-    border: 1px solid rgba(255,255,255,0.2);
-    border-radius: 6px;
-    padding: 10px 12px;
-    background: rgba(255,255,255,0.08);
-    color: white;
-    outline: none;
-}
-
-#hair-style option {
-    background: var(--purple-dark);
-}
-
-.swatch-row {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 9px;
-}
-
-.swatch {
-    width: 31px;
-    height: 31px;
-    border: 2px solid rgba(255,255,255,0.15);
-    border-radius: 50%;
-}
-
-.swatch.selected {
-    border: 3px solid white;
-    outline: 2px solid var(--gold);
-    outline-offset: 2px;
-}
-
-.customize-actions {
-    display: grid;
-    grid-template-columns: 1fr 1fr;
-    gap: 14px;
-    margin-top: 25px;
-}
-
-/* GAME HUD */
-
-#game-hud {
-    position: absolute;
-    inset: 0;
-    z-index: 700;
-    pointer-events: none;
-}
-
-#game-hud button,
-#game-hud .interactive {
-    pointer-events: auto;
-}
-
-.hud-panel {
-    background: var(--panel);
-    border: 1px solid rgba(183,165,122,0.45);
-    border-radius: 10px;
-    box-shadow: 0 4px 20px rgba(0,0,0,0.16);
-    backdrop-filter: blur(12px);
-}
-
-#game-header {
-    position: absolute;
-    top: 16px;
-    left: 16px;
-    padding: 13px 17px;
-    display: flex;
-    align-items: center;
-    gap: 14px;
-}
-
-.hud-w {
-    font: 900 38px Georgia, serif;
-    color: var(--gold);
-}
-
-.hud-title {
-    font-size: 14px;
-    font-weight: 900;
-    letter-spacing: 1px;
-}
-
-#current-location {
-    font-size: 12px;
-    color: #dbd0eb;
-    margin-top: 5px;
-}
-
-#top-actions {
-    position: absolute;
-    right: 16px;
-    top: 16px;
-    display: flex;
-    gap: 8px;
-}
-
-.icon-button {
-    width: 43px;
-    height: 43px;
-    display: grid;
-    place-items: center;
-    border: 1px solid rgba(255,255,255,0.22);
-    border-radius: 8px;
-    color: white;
-    background: var(--panel);
-    font-size: 20px;
-}
-
-.icon-button:hover {
-    background: var(--purple);
-}
-
-#stats-panel {
-    position: absolute;
-    top: 101px;
-    left: 16px;
-    width: 205px;
-    padding: 14px;
-}
-
-.stats-label {
-    color: var(--gold);
-    font-size: 10px;
-    letter-spacing: 1.7px;
-    font-weight: 800;
-}
-
-.stat-value {
-    margin-top: 4px;
-    font-weight: 800;
-    font-size: 17px;
-}
-
-.progress-track {
-    height: 5px;
-    border-radius: 8px;
-    overflow: hidden;
-    background: rgba(255,255,255,0.16);
-    margin: 9px 0 14px;
-}
-
-#discovery-progress {
-    height: 100%;
-    width: 0%;
-    background: var(--gold);
-    transition: width 0.3s;
-}
-
-#stamina-fill {
-    width: 100%;
-    height: 100%;
-    background: #b8d89b;
-    transition: background 0.2s;
-}
-
-#stamina-track {
-    margin-bottom: 0;
-}
-
-#controls-help {
-    position: absolute;
-    bottom: 30px;
-    left: 16px;
-    padding: 12px 15px;
-    font-size: 11px;
-    line-height: 2;
-    color: #e2daed;
-}
-
-kbd {
-    border: 1px solid rgba(255,255,255,0.3);
-    border-bottom-width: 3px;
-    display: inline-block;
-    padding: 0 5px;
-    min-width: 18px;
-    text-align: center;
-    border-radius: 4px;
-    background: rgba(255,255,255,0.1);
-    color: white;
-    font-family: inherit;
-    font-weight: bold;
-}
-
-#minimap-panel {
-    position: absolute;
-    right: 16px;
-    bottom: 30px;
-    padding: 8px;
-}
-
-.minimap-label {
-    font-size: 9px;
-    font-weight: 800;
-    letter-spacing: 2px;
-    color: var(--gold);
-    margin: 3px 4px 8px;
-}
-
-#minimap {
-    position: relative;
-    width: 165px;
-    height: 125px;
-    background: #514764;
-    border-radius: 5px;
-    overflow: hidden;
-}
-
-#minimap .leaflet-control-attribution {
-    font-size: 7px !important;
-}
-
-#interaction-prompt {
-    position: absolute;
-    bottom: 35px;
-    left: 50%;
-    transform: translateX(-50%);
-    white-space: nowrap;
-    padding: 13px 20px;
-    font-size: 13px;
-    color: white;
-}
-
-#toast {
-    position: absolute;
-    top: 115px;
-    left: 50%;
-    transform: translate(-50%, -15px);
-    min-width: 240px;
-    max-width: 85vw;
-    padding: 17px 23px;
-    text-align: center;
-    opacity: 0;
-    transition: opacity 0.25s, transform 0.25s;
-}
-
-#toast.visible {
-    opacity: 1;
-    transform: translate(-50%, 0);
-}
-
-#toast-title {
-    font-size: 10px;
-    letter-spacing: 3px;
-    font-weight: 900;
-    color: var(--gold);
-}
-
-#toast-text {
-    font-size: 19px;
-    font-weight: 800;
-    margin-top: 6px;
-}
-
-/* MAP MARKERS */
-
-.player-icon,
-.landmark-icon,
-.fast-travel-icon {
-    background: none;
-    border: none;
-}
-
-.player-body {
-    position: relative;
-    width: 44px;
-    height: 62px;
-    transform-origin: bottom center;
-}
-
-.player-body.walking {
-    animation: walkingBob 0.24s ease-in-out infinite;
-}
-
-.player-body.running {
-    animation-duration: 0.14s;
-}
-
-@keyframes walkingBob {
-    50% {
-        transform: translateY(-4px) rotate(2deg);
-    }
-}
-
-.player-name-tag {
-    position: absolute;
-    bottom: 66px;
-    left: 50%;
-    transform: translateX(-50%);
-    background: rgba(36,20,63,0.88);
-    border-radius: 4px;
-    padding: 4px 8px;
-    color: white;
-    font-size: 11px;
-    font-weight: bold;
-    white-space: nowrap;
-}
-
-.landmark-bubble {
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    width: 31px;
-    height: 31px;
-    background: var(--purple);
-    border: 2px solid var(--gold);
-    border-radius: 50%;
-    color: white;
-    font-size: 15px;
-    box-shadow: 0 3px 8px rgba(0,0,0,0.25);
-    transition: transform 0.2s;
-}
-
-.landmark-bubble:hover {
-    transform: scale(1.2);
-}
-
-.landmark-bubble.discovered {
-    background: var(--gold);
-    color: var(--purple-dark);
-    border-color: white;
-}
-
-.leaflet-tooltip.campus-label {
-    color: white;
-    background: rgba(36,20,63,0.88);
-    border: none;
-    box-shadow: none;
-    border-radius: 4px;
-    font-size: 10px;
-    font-weight: bold;
-    padding: 4px 7px;
-}
-
-.leaflet-tooltip.campus-label::before {
-    display: none;
-}
-
-.destination-marker {
-    background: var(--purple);
-    border: 3px solid white;
-    border-radius: 50%;
-    width: 18px;
-    height: 18px;
-    box-shadow: 0 0 0 7px rgba(75,46,131,0.3);
-}
-
-.blossom-marker {
-    background: none;
-    border: none;
-    font-size: 19px;
-    opacity: 0.8;
-    pointer-events: none !important;
-}
-
-/* OVERLAY PANELS */
-
-.overlay {
-    z-index: 1500;
-    background: rgba(15,8,28,0.74);
-    backdrop-filter: blur(5px);
-}
-
-.modal {
-    width: min(390px, 100%);
-    max-height: 88vh;
-    overflow-y: auto;
-    background: var(--purple-dark);
-    padding: 27px;
-    border: 1px solid rgba(183,165,122,0.4);
-    border-radius: 15px;
-    text-align: center;
-}
-
-.modal h2 {
-    margin: 12px 0 20px;
-    font-size: 28px;
-}
-
-.modal p {
-    font-size: 14px;
-    line-height: 1.7;
-    color: #ddd0ed;
-}
-
-.modal-actions {
-    display: grid;
-    gap: 14px;
-    margin-top: 25px;
-}
-
-#landmark-symbol {
-    font-size: 48px;
-    margin-bottom: 10px;
-}
-
-#landmark-distance {
-    font-size: 11px;
-    color: var(--gold);
-    letter-spacing: 1px;
-}
-
-#journal-screen .modal {
-    width: min(470px, 100%);
-}
-
-#journal-list {
-    display: grid;
-    gap: 8px;
-    text-align: left;
-    margin: 20px 0;
-}
-
-.journal-item {
-    border: 1px solid rgba(255,255,255,0.12);
-    background: rgba(255,255,255,0.045);
-    border-radius: 8px;
-    padding: 12px;
-    display: flex;
-    align-items: center;
-    gap: 12px;
-}
-
-.journal-symbol {
-    font-size: 23px;
-    width: 30px;
-    text-align: center;
-}
-
-.journal-name {
-    font-weight: 700;
-    font-size: 13px;
-}
-
-.journal-status {
-    color: #bfb0d3;
-    font-size: 10px;
-    margin-top: 4px;
-}
-
-.journal-tick {
-    margin-left: auto;
-    color: var(--gold);
-}
-
-/* MOBILE CONTROLS */
-
-#mobile-controls {
-    display: none;
-    position: absolute;
-    bottom: 35px;
-    left: 22px;
-    right: 22px;
-    align-items: flex-end;
-    justify-content: space-between;
-}
-
-.dpad {
-    display: grid;
-    grid-template-columns: repeat(3, 49px);
-    grid-template-rows: repeat(3, 49px);
-    gap: 4px;
-}
-
-.touch-button {
-    touch-action: none;
-    user-select: none;
-    width: 49px;
-    height: 49px;
-    border: 1px solid rgba(255,255,255,0.3);
-    border-radius: 12px;
-    background: rgba(36,20,63,0.85);
-    color: white;
-    font-size: 22px;
-    pointer-events: auto;
-}
-
-.touch-button:active,
-.touch-button.pressed {
-    background: var(--purple-light);
-}
-
-.mobile-actions {
-    display: flex;
-    gap: 10px;
-    align-items: center;
-}
-
-.round-button {
-    width: 61px;
-    height: 61px;
-    border-radius: 50%;
-    border: 2px solid var(--gold);
-    background: var(--purple-dark);
-    color: white;
-    font-size: 10px;
-    font-weight: 900;
-    touch-action: none;
-    pointer-events: auto;
-    user-select: none;
-}
-
-#mobile-interact {
-    background: var(--gold);
-    color: var(--purple-dark);
-}
-
-@media (pointer: coarse), (max-width: 700px) {
-    #mobile-controls {
-        display: flex;
+    :root {
+        --purple: #4b2e83;
+        --gold: #b7a57a;
+        --light-gold: #e8d3a2;
+        --dark: #181324;
     }
 
-    #controls-help {
-        display: none;
+    * {
+        box-sizing: border-box;
+        -webkit-tap-highlight-color: transparent;
     }
 
-    #game-header {
-        top: 10px;
-        left: 10px;
-        padding: 8px 11px;
-        gap: 8px;
-    }
-
-    .hud-w {
-        font-size: 28px;
-    }
-
-    .hud-title {
-        font-size: 11px;
-    }
-
-    #current-location {
-        max-width: 130px;
+    html, body {
+        margin: 0;
+        width: 100%;
+        height: 100%;
         overflow: hidden;
-        text-overflow: ellipsis;
-        white-space: nowrap;
-        font-size: 10px;
+        font-family: Arial, Helvetica, sans-serif;
+        background: #91c8ec;
+        color: white;
+        user-select: none;
+        touch-action: none;
     }
 
-    #top-actions {
-        top: 10px;
-        right: 10px;
-        gap: 5px;
+    canvas {
+        display: block;
     }
 
-    .icon-button {
-        width: 35px;
-        height: 35px;
-        font-size: 16px;
+    #game {
+        position: fixed;
+        inset: 0;
     }
 
-    #stats-panel {
-        top: 75px;
-        left: 10px;
-        width: 145px;
-        padding: 10px;
+    button {
+        font-family: inherit;
+        cursor: pointer;
+        color: white;
     }
 
-    .stat-value {
-        font-size: 14px;
+    .hidden {
+        display: none !important;
     }
 
-    #minimap-panel {
-        top: 75px;
-        bottom: auto;
-        right: 10px;
-        padding: 5px;
+    #loading {
+        position: fixed;
+        inset: 0;
+        z-index: 100;
+        background: var(--dark);
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
     }
 
-    #minimap {
-        width: 110px;
-        height: 90px;
+    #loading h1 {
+        font-size: 64px;
+        margin: 0 0 12px;
+        color: var(--light-gold);
     }
 
-    #interaction-prompt {
-        bottom: 210px;
-        font-size: 11px;
-        padding: 9px 12px;
+    .loading-track {
+        width: 240px;
+        height: 6px;
+        background: #ffffff22;
+        border-radius: 10px;
+        overflow: hidden;
+        margin-top: 20px;
     }
 
-    #toast {
-        top: 220px;
+    #loading-bar {
+        width: 5%;
+        height: 100%;
+        background: var(--gold);
+        transition: width 0.3s;
     }
 
-    .customize-layout {
-        grid-template-columns: 1fr;
-        gap: 10px;
+    #title-screen {
+        position: fixed;
+        inset: 0;
+        z-index: 20;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        background: linear-gradient(
+            110deg,
+            rgba(25, 12, 48, 0.91),
+            rgba(40, 20, 65, 0.38)
+        );
+        backdrop-filter: blur(3px);
     }
 
-    .preview-box {
-        min-height: 155px;
+    .title-content {
+        width: min(650px, 90vw);
+        text-align: center;
     }
 
-    .customize-panel {
-        padding: 20px;
+    .university-mark {
+        font-family: Georgia, serif;
+        font-weight: 900;
+        font-size: 110px;
+        line-height: 1;
+        color: var(--light-gold);
+        text-shadow: 0 5px 0 #24123d;
     }
 
-    #character-preview svg {
-        height: 140px;
-        width: auto;
+    .eyebrow {
+        font-size: 12px;
+        font-weight: bold;
+        letter-spacing: 5px;
+        color: var(--light-gold);
+        margin: 18px 0 8px;
     }
 
-    .customize-actions {
-        grid-template-columns: 1fr;
-    }
-}
-
-@media (max-height: 700px) {
-    .university-w {
-        font-size: 75px;
-    }
-
-    .game-title {
-        font-size: 48px;
-    }
-
-    #menu-character {
-        height: 70px;
-    }
-
-    #menu-character svg {
-        height: 70px;
+    #title-screen h1 {
+        font-size: clamp(44px, 8vw, 88px);
+        letter-spacing: -4px;
+        line-height: 0.95;
+        margin: 12px 0;
+        font-weight: 900;
+        text-shadow: 0 5px 20px #0005;
     }
 
     .subtitle {
-        margin: 13px 0;
+        color: #ffffffbb;
+        font-size: 16px;
+        line-height: 1.6;
+        margin: 20px auto 28px;
     }
-}
 
-@media (prefers-reduced-motion: reduce) {
-    .petal,
-    #menu-character,
-    .loading-w {
-        animation: none !important;
+    .menu-button {
+        display: block;
+        width: min(340px, 100%);
+        margin: 12px auto;
+        padding: 17px;
+        border: 1px solid #ffffff44;
+        border-radius: 8px;
+        background: var(--purple);
+        font-weight: 800;
+        font-size: 16px;
+        letter-spacing: 2px;
+        transition: transform 0.15s, background 0.15s;
     }
-}
+
+    .menu-button:hover {
+        transform: translateY(-2px);
+        background: #65449f;
+    }
+
+    .menu-button.primary {
+        background: var(--gold);
+        color: #24163a;
+        border-color: var(--light-gold);
+    }
+
+    .menu-button.primary:hover {
+        background: var(--light-gold);
+    }
+
+    .controls-help {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 12px 20px;
+        max-width: 430px;
+        margin: 28px auto 0;
+        text-align: left;
+        color: #ffffffbb;
+        font-size: 13px;
+    }
+
+    kbd {
+        display: inline-block;
+        padding: 5px 8px;
+        border-radius: 4px;
+        background: #ffffff18;
+        border: 1px solid #ffffff35;
+        color: white;
+        font-family: inherit;
+        font-size: 11px;
+        font-weight: bold;
+        margin-right: 5px;
+    }
+
+    .disclaimer {
+        margin-top: 25px;
+        color: #ffffff70;
+        font-size: 10px;
+        line-height: 1.5;
+    }
+
+    #hud {
+        position: fixed;
+        inset: 0;
+        pointer-events: none;
+        z-index: 5;
+    }
+
+    .glass {
+        background: rgba(24, 19, 36, 0.83);
+        border: 1px solid #ffffff22;
+        border-radius: 12px;
+        backdrop-filter: blur(12px);
+        box-shadow: 0 4px 24px #0002;
+    }
+
+    #top-left {
+        position: absolute;
+        top: 18px;
+        left: 18px;
+        width: 260px;
+        padding: 16px;
+    }
+
+    .hud-brand {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+    }
+
+    .small-w {
+        font-family: Georgia, serif;
+        font-weight: 900;
+        color: var(--light-gold);
+        font-size: 37px;
+    }
+
+    .hud-title {
+        font-size: 15px;
+        font-weight: 900;
+        letter-spacing: 1px;
+    }
+
+    .hud-subtitle {
+        font-size: 10px;
+        color: #ffffff88;
+        margin-top: 4px;
+    }
+
+    #counter {
+        font-size: 12px;
+        color: #ddd5ea;
+        margin: 15px 0 9px;
+    }
+
+    #counter strong {
+        color: var(--light-gold);
+        font-size: 20px;
+    }
+
+    .progress-track {
+        height: 5px;
+        background: #ffffff18;
+        border-radius: 8px;
+        overflow: hidden;
+    }
+
+    #progress {
+        width: 0%;
+        height: 100%;
+        background: var(--gold);
+        transition: width 0.5s;
+    }
+
+    #landmark-panel {
+        position: absolute;
+        top: 160px;
+        left: 18px;
+        width: 260px;
+        padding: 14px;
+        pointer-events: auto;
+    }
+
+    .panel-heading {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        font-size: 11px;
+        letter-spacing: 1.8px;
+        font-weight: bold;
+        color: var(--light-gold);
+        margin-bottom: 10px;
+    }
+
+    #toggle-landmarks {
+        background: transparent;
+        border: 0;
+        font-size: 18px;
+        line-height: 1;
+    }
+
+    #landmark-list {
+        max-height: 55vh;
+        overflow-y: auto;
+    }
+
+    .landmark-row {
+        display: flex;
+        align-items: center;
+        gap: 9px;
+        padding: 8px 2px;
+        font-size: 12px;
+        color: #ffffff85;
+        border-bottom: 1px solid #ffffff09;
+    }
+
+    .landmark-row:last-child {
+        border-bottom: 0;
+    }
+
+    .landmark-row.discovered {
+        color: #fff;
+    }
+
+    .landmark-dot {
+        display: flex;
+        justify-content: center;
+        align-items: center;
+        flex-shrink: 0;
+        width: 17px;
+        height: 17px;
+        border-radius: 50%;
+        border: 1px solid #ffffff40;
+        font-size: 10px;
+    }
+
+    .discovered .landmark-dot {
+        background: var(--gold);
+        color: var(--dark);
+        border-color: var(--gold);
+    }
+
+    #map-panel {
+        position: absolute;
+        top: 18px;
+        right: 18px;
+        padding: 9px;
+        width: 218px;
+    }
+
+    #minimap {
+        width: 198px;
+        height: 198px;
+        border-radius: 7px;
+        background: #719b66;
+    }
+
+    .map-caption {
+        display: flex;
+        justify-content: space-between;
+        font-size: 10px;
+        letter-spacing: 1px;
+        color: #ffffff99;
+        margin: 9px 3px 2px;
+    }
+
+    #location {
+        position: absolute;
+        bottom: 30px;
+        left: 50%;
+        transform: translateX(-50%);
+        text-align: center;
+        text-shadow: 0 2px 5px #000;
+    }
+
+    #location-name {
+        font-size: 22px;
+        font-weight: bold;
+    }
+
+    #location-detail {
+        font-size: 12px;
+        color: #ffffffe0;
+        margin-top: 6px;
+    }
+
+    #bottom-right {
+        position: absolute;
+        bottom: 18px;
+        right: 18px;
+        display: flex;
+        gap: 8px;
+        pointer-events: auto;
+    }
+
+    .icon-button {
+        min-width: 44px;
+        height: 44px;
+        border: 1px solid #ffffff30;
+        border-radius: 9px;
+        background: #181324cc;
+        font-size: 18px;
+    }
+
+    #toast {
+        position: fixed;
+        top: 24px;
+        left: 50%;
+        transform: translate(-50%, -140px);
+        z-index: 15;
+        background: #24183eee;
+        border: 1px solid var(--gold);
+        padding: 15px 28px;
+        border-radius: 12px;
+        text-align: center;
+        transition: transform 0.35s;
+        pointer-events: none;
+        box-shadow: 0 8px 30px #0004;
+        min-width: 230px;
+    }
+
+    #toast.visible {
+        transform: translate(-50%, 0);
+    }
+
+    #toast-title {
+        color: var(--light-gold);
+        font-size: 10px;
+        font-weight: bold;
+        letter-spacing: 2px;
+        margin-bottom: 6px;
+    }
+
+    #toast-name {
+        font-size: 19px;
+        font-weight: bold;
+    }
+
+    #customize {
+        position: fixed;
+        inset: 0;
+        z-index: 30;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        background: #181324b0;
+        backdrop-filter: blur(8px);
+    }
+
+    .custom-card {
+        width: min(380px, 90vw);
+        padding: 28px;
+        text-align: center;
+    }
+
+    .custom-card h2 {
+        margin-top: 0;
+    }
+
+    .color-row {
+        display: flex;
+        justify-content: center;
+        gap: 14px;
+        margin: 15px 0 25px;
+    }
+
+    .swatch {
+        width: 38px;
+        height: 38px;
+        border-radius: 50%;
+        border: 2px solid #ffffff66;
+    }
+
+    .swatch.selected {
+        outline: 3px solid white;
+        outline-offset: 4px;
+    }
+
+    #mobile-controls {
+        display: none;
+        position: fixed;
+        inset: 0;
+        z-index: 10;
+        pointer-events: none;
+    }
+
+    #joystick {
+        position: absolute;
+        bottom: 35px;
+        left: 28px;
+        width: 124px;
+        height: 124px;
+        background: #ffffff20;
+        border: 2px solid #ffffff50;
+        border-radius: 50%;
+        pointer-events: auto;
+        touch-action: none;
+    }
+
+    #joystick-knob {
+        position: absolute;
+        width: 52px;
+        height: 52px;
+        top: 34px;
+        left: 34px;
+        border-radius: 50%;
+        background: #ffffff70;
+        border: 2px solid #ffffffa0;
+    }
+
+    .touch-button {
+        position: absolute;
+        width: 64px;
+        height: 64px;
+        border-radius: 50%;
+        border: 2px solid #ffffff60;
+        background: #4b2e83aa;
+        pointer-events: auto;
+        font-size: 11px;
+        font-weight: bold;
+    }
+
+    #touch-jump {
+        right: 25px;
+        bottom: 42px;
+    }
+
+    #touch-run {
+        right: 105px;
+        bottom: 105px;
+    }
+
+    #touch-run.active {
+        background: var(--gold);
+    }
+
+    @media (pointer: coarse) {
+        #mobile-controls.active {
+            display: block;
+        }
+
+        #top-left {
+            top: 10px;
+            left: 10px;
+            width: 190px;
+            padding: 10px;
+        }
+
+        #landmark-panel {
+            top: 130px;
+            left: 10px;
+            width: 190px;
+        }
+
+        #map-panel {
+            top: 10px;
+            right: 10px;
+            width: 132px;
+            padding: 6px;
+        }
+
+        #minimap {
+            width: 118px;
+            height: 118px;
+        }
+
+        #bottom-right {
+            bottom: 185px;
+            right: 12px;
+        }
+
+        #location {
+            bottom: 15px;
+        }
+
+        #location-name {
+            font-size: 15px;
+        }
+
+        #location-detail {
+            display: none;
+        }
+
+        #toast {
+            top: 155px;
+        }
+
+        .controls-help {
+            font-size: 11px;
+        }
+
+        .university-mark {
+            font-size: 75px;
+        }
+    }
+
+    @media (max-height: 600px) {
+        .university-mark {
+            font-size: 55px;
+        }
+
+        .eyebrow {
+            margin-top: 8px;
+        }
+
+        .subtitle {
+            margin: 12px 0;
+        }
+
+        .controls-help {
+            margin-top: 12px;
+        }
+
+        .disclaimer {
+            margin-top: 12px;
+        }
+
+        #title-screen h1 {
+            font-size: 48px;
+        }
+    }
 </style>
 </head>
 
 <body>
 
-<div id="map"></div>
+<div id="game"></div>
 
-<!-- LOADING SCREEN -->
-
-<section id="loading-screen" class="screen">
-    <div class="loading-w">W</div>
-    <div class="eyebrow">UW Simulator</div>
+<div id="loading">
+    <h1>W</h1>
+    <div>Building the University of Washington...</div>
     <div class="loading-track">
         <div id="loading-bar"></div>
     </div>
-    <div id="loading-status">LOADING CAMPUS...</div>
-</section>
+</div>
 
-<!-- TITLE SCREEN -->
-
-<section id="title-screen" class="screen hidden">
-    <div id="petals"></div>
-
+<div id="title-screen" class="hidden">
     <div class="title-content">
-        <div class="eyebrow">Welcome to Seattle</div>
+        <div class="university-mark">W</div>
+        <div class="eyebrow">SEATTLE, WASHINGTON</div>
+        <h1>UW SIMULATOR</h1>
 
-        <div class="university-w">W</div>
+        <p class="subtitle">
+            Explore campus. Discover iconic landmarks.<br>
+            Experience life as a Husky.
+        </p>
 
-        <h1 class="game-title">
-            UW
-            <span>SIMULATOR</span>
-        </h1>
+        <button id="start-button" class="menu-button primary">
+            START GAME
+        </button>
 
-        <div class="subtitle">
-            THE HUSKY EXPERIENCE
+        <button id="customize-button" class="menu-button">
+            CUSTOMIZE CHARACTER
+        </button>
+
+        <div class="controls-help">
+            <div><kbd>WASD</kbd> Move</div>
+            <div><kbd>↑ ↓ ← →</kbd> Move</div>
+            <div><kbd>SHIFT</kbd> Run</div>
+            <div><kbd>SPACE</kbd> Jump</div>
+            <div><kbd>DRAG</kbd> Rotate camera</div>
+            <div><kbd>SCROLL</kbd> Zoom</div>
+            <div><kbd>ESC</kbd> Menu</div>
+            <div><kbd>R</kbd> Reset position</div>
         </div>
 
-        <div id="menu-character"></div>
-
-        <div class="title-buttons">
-            <button id="play-button" class="main-button">
-                PLAY
-            </button>
-
-            <button id="customize-button" class="secondary-button">
-                CUSTOMIZE CHARACTER
-            </button>
-        </div>
-
-        <div class="menu-help">
-            Explore campus. Discover landmarks. Be a Husky.
-            <br>
-            WASD / Arrow Keys to move
-        </div>
-    </div>
-
-    <div class="footer">
-        An unofficial University of Washington fan project.
-        <br>
-        Map data ©
-        <a href="https://www.openstreetmap.org/copyright"
-           target="_blank" rel="noopener">
-            OpenStreetMap contributors
-        </a>
-    </div>
-</section>
-
-<!-- CHARACTER CUSTOMIZATION -->
-
-<section id="customize-screen" class="screen hidden">
-    <div class="customize-panel">
-        <div class="eyebrow">Make it yours</div>
-        <h2>CUSTOMIZE CHARACTER</h2>
-
-        <div class="customize-layout">
-            <div class="preview-box">
-                <div id="character-preview"></div>
-            </div>
-
-            <div>
-                <label class="field-label" for="player-name">
-                    CHARACTER NAME
-                </label>
-
-                <input id="player-name"
-                       maxlength="20"
-                       placeholder="Husky"
-                       autocomplete="off">
-
-                <div class="field-label">SKIN TONE</div>
-                <div class="swatch-row" id="skin-swatches"></div>
-
-                <div class="field-label">HAIR COLOR</div>
-                <div class="swatch-row" id="hair-swatches"></div>
-
-                <label class="field-label" for="hair-style">
-                    HAIR STYLE
-                </label>
-
-                <select id="hair-style">
-                    <option value="short">Short</option>
-                    <option value="long">Long</option>
-                    <option value="curly">Curly</option>
-                    <option value="cap">UW Cap</option>
-                    <option value="none">Shaved</option>
-                </select>
-
-                <div class="field-label">SHIRT COLOR</div>
-                <div class="swatch-row" id="shirt-swatches"></div>
-
-                <div class="field-label">PANTS COLOR</div>
-                <div class="swatch-row" id="pants-swatches"></div>
-            </div>
-        </div>
-
-        <div class="customize-actions">
-            <button id="randomize-button" class="secondary-button">
-                RANDOMIZE
-            </button>
-
-            <button id="save-character-button" class="main-button">
-                SAVE &amp; BACK
-            </button>
-        </div>
-    </div>
-</section>
-
-<!-- GAME HUD -->
-
-<div id="game-hud" class="hidden">
-
-    <div id="game-header" class="hud-panel">
-        <div class="hud-w">W</div>
-
-        <div>
-            <div class="hud-title">UW SIMULATOR</div>
-            <div id="current-location">Red Square</div>
-        </div>
-    </div>
-
-    <div id="top-actions">
-        <button id="zoom-in" class="icon-button" title="Zoom in">+</button>
-        <button id="zoom-out" class="icon-button" title="Zoom out">−</button>
-        <button id="journal-button" class="icon-button" title="Campus journal">▤</button>
-        <button id="pause-button" class="icon-button" title="Pause">Ⅱ</button>
-    </div>
-
-    <div id="stats-panel" class="hud-panel">
-        <div class="stats-label">CAMPUS DISCOVERY</div>
-        <div id="discovery-count" class="stat-value">0 / 14</div>
-
-        <div class="progress-track">
-            <div id="discovery-progress"></div>
-        </div>
-
-        <div class="stats-label">DISTANCE WALKED</div>
-        <div id="distance-value" class="stat-value">0 m</div>
-
-        <div class="stats-label" style="margin-top:15px">
-            STAMINA
-        </div>
-
-        <div class="progress-track" id="stamina-track">
-            <div id="stamina-fill"></div>
-        </div>
-    </div>
-
-    <div id="controls-help" class="hud-panel">
-        <kbd>W</kbd> <kbd>A</kbd> <kbd>S</kbd> <kbd>D</kbd> Move
-        <br>
-        <kbd>SHIFT</kbd> Sprint
-        &nbsp;
-        <kbd>E</kbd> Interact
-        <br>
-        <kbd>M</kbd> Journal
-        &nbsp;
-        <kbd>ESC</kbd> Pause
-        <br>
-        Click the map to walk to a location.
-    </div>
-
-    <div id="minimap-panel" class="hud-panel">
-        <div class="minimap-label">CAMPUS MAP</div>
-        <div id="minimap"></div>
-    </div>
-
-    <button id="interaction-prompt"
-            class="hud-panel hidden">
-        Press E to explore
-    </button>
-
-    <div id="toast" class="hud-panel" role="status">
-        <div id="toast-title"></div>
-        <div id="toast-text"></div>
-    </div>
-
-    <div id="mobile-controls">
-        <div class="dpad">
-            <div></div>
-            <button class="touch-button" data-key="w">▲</button>
-            <div></div>
-
-            <button class="touch-button" data-key="a">◀</button>
-            <div></div>
-            <button class="touch-button" data-key="d">▶</button>
-
-            <div></div>
-            <button class="touch-button" data-key="s">▼</button>
-            <div></div>
-        </div>
-
-        <div class="mobile-actions">
-            <button class="round-button" data-key="shift">
-                RUN
-            </button>
-
-            <button class="round-button" id="mobile-interact">
-                EXPLORE
-            </button>
+        <div class="disclaimer">
+            Unofficial fan-made campus simulator.<br>
+            Procedural, stylized campus layout; not a surveyed reconstruction.
+            <br>Mobile: use the joystick and drag to look around.
         </div>
     </div>
 </div>
 
-<!-- PAUSE SCREEN -->
+<div id="customize" class="hidden">
+    <div class="custom-card glass">
+        <h2>Customize your Husky</h2>
 
-<section id="pause-screen" class="screen overlay hidden">
-    <div class="modal">
-        <div class="eyebrow">UW Simulator</div>
-        <h2>GAME PAUSED</h2>
+        <div>Outfit color</div>
 
-        <div class="modal-actions">
-            <button id="resume-button" class="main-button">
-                RESUME
-            </button>
-
-            <button id="respawn-button" class="secondary-button">
-                RETURN TO RED SQUARE
-            </button>
-
-            <button id="menu-button" class="secondary-button">
-                MAIN MENU
-            </button>
-        </div>
-    </div>
-</section>
-
-<!-- LANDMARK INFORMATION -->
-
-<section id="landmark-screen" class="screen overlay hidden">
-    <div class="modal">
-        <div id="landmark-symbol"></div>
-        <div class="eyebrow" id="landmark-eyebrow">
-            Campus Landmark
+        <div class="color-row" id="outfit-colors">
+            <button class="swatch selected" data-color="#4b2e83"
+                style="background:#4b2e83" aria-label="Purple"></button>
+            <button class="swatch" data-color="#b7a57a"
+                style="background:#b7a57a" aria-label="Gold"></button>
+            <button class="swatch" data-color="#202027"
+                style="background:#202027" aria-label="Black"></button>
+            <button class="swatch" data-color="#eeeeee"
+                style="background:#eeeeee" aria-label="White"></button>
+            <button class="swatch" data-color="#8b65b5"
+                style="background:#8b65b5" aria-label="Lavender"></button>
         </div>
 
-        <h2 id="landmark-title"></h2>
-        <p id="landmark-description"></p>
-        <div id="landmark-distance"></div>
+        <div>Skin tone</div>
 
-        <div class="modal-actions">
-            <button id="walk-landmark-button"
-                    class="secondary-button">
-                WALK HERE
-            </button>
-
-            <button id="close-landmark-button" class="main-button">
-                CONTINUE EXPLORING
-            </button>
+        <div class="color-row" id="skin-colors">
+            <button class="swatch selected" data-color="#d9a77d"
+                style="background:#d9a77d" aria-label="Skin tone 1"></button>
+            <button class="swatch" data-color="#f2c6a0"
+                style="background:#f2c6a0" aria-label="Skin tone 2"></button>
+            <button class="swatch" data-color="#ac7955"
+                style="background:#ac7955" aria-label="Skin tone 3"></button>
+            <button class="swatch" data-color="#70472f"
+                style="background:#70472f" aria-label="Skin tone 4"></button>
         </div>
-    </div>
-</section>
 
-<!-- CAMPUS JOURNAL -->
-
-<section id="journal-screen" class="screen overlay hidden">
-    <div class="modal">
-        <div class="eyebrow">Your adventure</div>
-        <h2>CAMPUS JOURNAL</h2>
-        <p id="journal-summary"></p>
-
-        <div id="journal-list"></div>
-
-        <button id="close-journal-button" class="main-button">
-            KEEP EXPLORING
+        <button id="customize-done" class="menu-button primary">
+            DONE
         </button>
     </div>
-</section>
+</div>
 
-<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<div id="hud" class="hidden">
+    <div id="top-left" class="glass">
+        <div class="hud-brand">
+            <div class="small-w">W</div>
+            <div>
+                <div class="hud-title">UW SIMULATOR</div>
+                <div class="hud-subtitle">CAMPUS EXPLORATION</div>
+            </div>
+        </div>
 
-<script>
-"use strict";
+        <div id="counter">
+            Discovered landmarks <strong id="count">0/12</strong>
+        </div>
 
-/* =========================================
-   CONFIGURATION
-   ========================================= */
+        <div class="progress-track">
+            <div id="progress"></div>
+        </div>
+    </div>
 
-const CAMPUS_CENTER = [47.6553, -122.3035];
+    <div id="landmark-panel" class="glass">
+        <div class="panel-heading">
+            LANDMARKS
+            <button id="toggle-landmarks" aria-label="Toggle landmarks">−</button>
+        </div>
+        <div id="landmark-list"></div>
+    </div>
 
-const CAMPUS_BOUNDS = [
-    [47.6480, -122.3200],
-    [47.6650, -122.2900]
-];
+    <div id="map-panel" class="glass">
+        <canvas id="minimap" width="396" height="396"></canvas>
+        <div class="map-caption">
+            <span>CAMPUS MAP</span>
+            <span>▲ N</span>
+        </div>
+    </div>
 
-const SPAWN = [47.65605, -122.3093];
+    <div id="location">
+        <div id="location-name">University of Washington</div>
+        <div id="location-detail">Explore the Seattle campus</div>
+    </div>
 
-const SETTINGS = {
-    walkingSpeed: 4.2,
-    sprintSpeed: 8.4,
-    discoveryRadius: 35,
-    interactionRadius: 55,
-    staminaDrain: 23,
-    staminaRecovery: 17,
-    defaultZoom: 18,
-    minZoom: 16,
-    maxZoom: 19
-};
+    <div id="bottom-right">
+        <button id="reset-button" class="icon-button" title="Reset position">↻</button>
+        <button id="menu-button" class="icon-button" title="Menu">☰</button>
+    </div>
+</div>
 
-const LANDMARKS = [
-    {
-        id: "red-square",
-        name: "Red Square",
-        icon: "🧱",
-        position: [47.65605, -122.3093],
-        description:
-            "The heart of the University of Washington campus. " +
-            "This expansive brick plaza connects Suzzallo Library, " +
-            "Kane Hall, and several of UW's main pedestrian routes."
-    },
-    {
-        id: "suzzallo",
-        name: "Suzzallo Library",
-        icon: "📚",
-        position: [47.65606, -122.30818],
-        description:
-            "UW's iconic Collegiate Gothic library, famous for its " +
-            "cathedral-like Graduate Reading Room, ornate architecture, " +
-            "and towering stained-glass windows."
-    },
-    {
-        id: "allen",
-        name: "Allen Library",
-        icon: "📖",
-        position: [47.65621, -122.30710],
-        description:
-            "Connected to Suzzallo Library, Allen Library provides " +
-            "research collections, study spaces, and a quieter place " +
-            "to work between classes."
-    },
-    {
-        id: "kane",
-        name: "Kane Hall",
-        icon: "🎓",
-        position: [47.65677, -122.30910],
-        description:
-            "A major lecture hall overlooking Red Square, where " +
-            "generations of Huskies have attended lectures, exams, " +
-            "and university events."
-    },
-    {
-        id: "quad",
-        name: "The Quad",
-        icon: "🌸",
-        position: [47.65740, -122.30756],
-        description:
-            "The Liberal Arts Quadrangle is famous for its Yoshino " +
-            "cherry trees, Gothic academic buildings, and spectacular " +
-            "spring blossoms."
-    },
-    {
-        id: "drumheller",
-        name: "Drumheller Fountain",
-        icon: "⛲",
-        position: [47.65386, -122.30748],
-        description:
-            "A beautiful fountain on Rainier Vista. On a clear day, " +
-            "Mount Rainier can be seen beyond the fountain."
-    },
-    {
-        id: "hub",
-        name: "Husky Union Building",
-        icon: "🍔",
-        position: [47.65523, -122.30505],
-        description:
-            "The HUB is a central gathering place for students, " +
-            "with food, student organizations, recreational activities, " +
-            "meeting rooms, and campus events."
-    },
-    {
-        id: "stadium",
-        name: "Husky Stadium",
-        icon: "🏈",
-        position: [47.65030, -122.30162],
-        description:
-            "Home of Washington Huskies football, located along " +
-            "Union Bay with views of the water and surrounding mountains."
-    },
-    {
-        id: "me",
-        name: "Mechanical Engineering Building",
-        icon: "⚙️",
-        position: [47.65317, -122.30512],
-        description:
-            "A home for mechanical engineering education and research, " +
-            "including design, manufacturing, mechanics, and thermofluids."
-    },
-    {
-        id: "ima",
-        name: "IMA Building",
-        icon: "🏋️",
-        position: [47.65320, -122.30180],
-        description:
-            "The Intramural Activities Building is one of UW's main " +
-            "fitness and recreational facilities."
-    },
-    {
-        id: "odegaard",
-        name: "Odegaard Library",
-        icon: "💻",
-        position: [47.65610, -122.31062],
-        description:
-            "A popular undergraduate library on Red Square, with " +
-            "collaborative study spaces, technology resources, and " +
-            "student work areas."
-    },
-    {
-        id: "burke",
-        name: "Burke Museum",
-        icon: "🦴",
-        position: [47.66035, -122.31166],
-        description:
-            "Washington's natural history and culture museum, featuring " +
-            "fossils, scientific collections, and exhibits."
-    },
-    {
-        id: "dubs",
-        name: "Denny Hall",
-        icon: "🏛️",
-        position: [47.65872, -122.30925],
-        description:
-            "One of the oldest and most recognizable buildings on " +
-            "the Seattle campus, reflecting the university's long history."
-    },
-    {
-        id: "engineering",
-        name: "Engineering Library",
-        icon: "📐",
-        position: [47.65460, -122.30615],
-        description:
-            "A library dedicated to engineering and technical subjects, " +
-            "where students can study, research, and collaborate."
-    }
-];
+<div id="toast">
+    <div id="toast-title">LANDMARK DISCOVERED</div>
+    <div id="toast-name"></div>
+</div>
 
-const PALETTE = {
-    skin: [
-        "#f6d5b8",
-        "#e6b18a",
-        "#c98f65",
-        "#a66b45",
-        "#75472f",
-        "#4e3024"
-    ],
-    hair: [
-        "#241b19",
-        "#503025",
-        "#875334",
-        "#d4ad65",
-        "#bd5c35",
-        "#b5b5bc"
-    ],
-    shirt: [
-        "#4b2e83",
-        "#b7a57a",
-        "#f5f5f5",
-        "#24242b",
-        "#456d9b",
-        "#af4054",
-        "#438269"
-    ],
-    pants: [
-        "#26354f",
-        "#27272d",
-        "#b6a68f",
-        "#71717a",
-        "#536b50"
-    ]
-};
+<div id="mobile-controls">
+    <div id="joystick">
+        <div id="joystick-knob"></div>
+    </div>
+    <button id="touch-run" class="touch-button">RUN</button>
+    <button id="touch-jump" class="touch-button">JUMP</button>
+</div>
 
-/* =========================================
-   STORAGE AND STATE
-   ========================================= */
+<script type="module">
+import * as THREE from "three";
 
 const $ = id => document.getElementById(id);
 
-function readStorage(key, fallback) {
-    try {
-        const result = localStorage.getItem(key);
-        return result ? JSON.parse(result) : fallback;
-    } catch {
-        return fallback;
-    }
+const PURPLE = 0x4b2e83;
+const GOLD = 0xb7a57a;
+
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0xa5d3ef);
+scene.fog = new THREE.FogExp2(0xb8d8ec, 0.00095);
+
+const camera = new THREE.PerspectiveCamera(
+    60,
+    innerWidth / innerHeight,
+    0.1,
+    3500
+);
+
+let renderer;
+
+try {
+    renderer = new THREE.WebGLRenderer({
+        antialias: true,
+        powerPreference: "high-performance"
+    });
+} catch (error) {
+    $("loading").innerHTML =
+        "<h2>WebGL is unavailable</h2><p>Please use a browser with hardware acceleration enabled.</p>";
+    throw error;
 }
 
-function writeStorage(key, value) {
-    try {
-        localStorage.setItem(key, JSON.stringify(value));
-    } catch {
-        // The game remains usable without local storage.
-    }
-}
+renderer.setSize(innerWidth, innerHeight);
+renderer.setPixelRatio(Math.min(devicePixelRatio, 1.75));
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.25;
 
-function safeColor(value, fallback) {
-    return /^#[0-9a-f]{6}$/i.test(value || "")
-        ? value
-        : fallback;
-}
+$("game").appendChild(renderer.domElement);
 
-const defaultCharacter = {
-    name: "Husky",
-    skin: "#e6b18a",
-    hair: "#241b19",
-    style: "short",
-    shirt: "#4b2e83",
-    pants: "#26354f"
+const clock = new THREE.Clock();
+
+const colliders = [];
+const landmarks = [];
+const mapBuildings = [];
+const mapPaths = [];
+const fountains = [];
+const waterSurfaces = [];
+const clouds = [];
+const petals = [];
+
+const discovered = new Set();
+
+let running = false;
+let elapsed = 0;
+let toastTimer;
+let cameraYaw = Math.PI;
+let cameraPitch = 0.36;
+let cameraDistance = 12;
+let verticalVelocity = 0;
+let grounded = true;
+let touchRun = false;
+
+const keys = {};
+const joystick = new THREE.Vector2();
+
+const spawn = new THREE.Vector3(-15, 0, 24);
+
+const bounds = {
+    minX: -255,
+    maxX: 365,
+    minZ: -260,
+    maxZ: 320
 };
 
-const savedCharacter =
-    readStorage("uw-simulator-character", {}) || {};
+let seed = 4832;
 
-const character = {
-    ...defaultCharacter,
-    ...savedCharacter
+function random() {
+    seed = (seed * 1664525 + 1013904223) >>> 0;
+    return seed / 4294967296;
+}
+
+function range(min, max) {
+    return min + random() * (max - min);
+}
+
+function choose(array) {
+    return array[Math.floor(random() * array.length)];
+}
+
+function clamp(value, min, max) {
+    return Math.max(min, Math.min(max, value));
+}
+
+function material(color, options = {}) {
+    return new THREE.MeshStandardMaterial({
+        color,
+        roughness: 0.85,
+        ...options
+    });
+}
+
+const mats = {
+    grass: material(0x739951),
+    path: material(0xbcb9ad),
+    asphalt: material(0x66686b),
+    curb: material(0xd0cec2),
+    stone: material(0xc6b69a),
+    limestone: material(0xd8cbb1),
+    brick: material(0x965d48),
+    darkBrick: material(0x795043),
+    roof: material(0x555e62),
+    copper: material(0x638a7c),
+    window: material(0x35495a, {
+        roughness: 0.25,
+        metalness: 0.2
+    }),
+    frame: material(0xd7cdb7),
+    trunk: material(0x66503c),
+    wood: material(0x805d3b),
+    metal: material(0x353b3d),
+    purple: material(PURPLE),
+    gold: material(GOLD),
+    white: material(0xf3f1e8),
+    water: material(0x438eae, {
+        roughness: 0.18,
+        metalness: 0.25,
+        transparent: true,
+        opacity: 0.92
+    })
 };
 
-for (const property of ["skin", "hair", "shirt", "pants"]) {
-    character[property] = safeColor(
-        character[property],
-        defaultCharacter[property]
+const unitBox = new THREE.BoxGeometry(1, 1, 1);
+const unitSphere = new THREE.SphereGeometry(1, 10, 8);
+
+function mesh(geometry, mat, x, y, z, parent = scene, shadow = true) {
+    const object = new THREE.Mesh(geometry, mat);
+    object.position.set(x, y, z);
+    object.castShadow = shadow;
+    object.receiveShadow = true;
+    parent.add(object);
+    return object;
+}
+
+function box(w, h, d, x, y, z, mat, parent = scene, shadow = true) {
+    const object = mesh(unitBox, mat, x, y, z, parent, shadow);
+    object.scale.set(w, h, d);
+    return object;
+}
+
+function sphere(radius, x, y, z, mat, parent = scene) {
+    const object = mesh(unitSphere, mat, x, y, z, parent);
+    object.scale.setScalar(radius);
+    return object;
+}
+
+function cylinder(rt, rb, h, x, y, z, mat, parent = scene, segments = 16) {
+    return mesh(
+        new THREE.CylinderGeometry(rt, rb, h, segments),
+        mat, x, y, z, parent
     );
 }
 
-character.name =
-    String(character.name || "Husky").slice(0, 20);
+function groupAt(x, y, z, parent = scene) {
+    const group = new THREE.Group();
+    group.position.set(x, y, z);
+    parent.add(group);
+    return group;
+}
 
-const savedProgress =
-    readStorage("uw-simulator-progress", {}) || {};
-
-const game = {
-    mode: "loading",
-    position: [...SPAWN],
-    direction: "south",
-    distance: Math.max(0, Number(savedProgress.distance) || 0),
-    stamina: 100,
-    discovered: new Set(
-        Array.isArray(savedProgress.discovered)
-            ? savedProgress.discovered.filter(
-                id => LANDMARKS.some(l => l.id === id)
-            )
-            : []
-    ),
-    keys: new Set(),
-    walking: false,
-    running: false,
-    destination: null,
-    nearest: null,
-    selectedLandmark: null,
-    exhausted: false
-};
-
-let map;
-let minimap;
-let playerMarker;
-let minimapPlayer;
-let destinationMarker;
-let lastFrame = performance.now();
-let lastHUDUpdate = 0;
-let lastSave = 0;
-let toastTimeout;
-let menuAnimationFrame;
-let customReturnMode = "menu";
-
-const landmarkMarkers = new Map();
-
-function saveProgress() {
-    writeStorage("uw-simulator-progress", {
-        distance: game.distance,
-        discovered: [...game.discovered]
+function addCollider(x, z, w, d) {
+    colliders.push({
+        minX: x - w / 2,
+        maxX: x + w / 2,
+        minZ: z - d / 2,
+        maxZ: z + d / 2
     });
 }
 
-function escapeHTML(value) {
-    return String(value).replace(/[&<>"']/g, char => ({
-        "&": "&amp;",
-        "<": "&lt;",
-        ">": "&gt;",
-        '"': "&quot;",
-        "'": "&#39;"
-    })[char]);
+function registerBuilding(x, z, w, d, color = "#8e7567") {
+    addCollider(x, z, w, d);
+    mapBuildings.push({ x, z, w, d, color });
 }
 
-/* =========================================
-   CHARACTER ART
-   ========================================= */
+function makeBrickTexture(
+    base = "#a26350",
+    mortar = "#c2aa96",
+    rows = 16,
+    columns = 8
+) {
+    const canvas = document.createElement("canvas");
+    canvas.width = canvas.height = 512;
 
-function characterSVG(width = 44, direction = "south") {
-    const c = character;
-    const back = direction === "north";
-    const side = direction === "east" || direction === "west";
-    const mirror = direction === "west";
-    const faceX = side ? 36 : 26;
+    const ctx = canvas.getContext("2d");
+    ctx.fillStyle = mortar;
+    ctx.fillRect(0, 0, 512, 512);
 
-    let hair = "";
+    const bw = 512 / columns;
+    const bh = 512 / rows;
 
-    if (c.style === "long") {
-        hair = `
-            <path d="M9 8 Q26 -2 43 8 L46 34
-                Q37 39 29 30 L12 38 Z"
-                fill="${c.hair}"/>
-        `;
+    for (let row = 0; row < rows; row++) {
+        for (let col = -1; col <= columns; col++) {
+            const x = col * bw + (row % 2 ? bw / 2 : 0);
+            const y = row * bh;
+
+            ctx.fillStyle = base;
+            ctx.fillRect(x + 2, y + 2, bw - 4, bh - 4);
+
+            ctx.fillStyle = `rgba(0,0,0,${range(0, 0.13)})`;
+            ctx.fillRect(x + 2, y + 2, bw - 4, bh - 4);
+
+            ctx.fillStyle = "rgba(255,255,255,0.07)";
+            ctx.fillRect(x + 3, y + 3, bw - 6, 2);
+
+            for (let i = 0; i < 12; i++) {
+                ctx.fillStyle = `rgba(0,0,0,${range(0.01, 0.06)})`;
+                ctx.fillRect(
+                    x + range(3, bw - 4),
+                    y + range(3, bh - 4),
+                    2, 2
+                );
+            }
+        }
     }
 
-    let topHair = "";
+    const texture = new THREE.CanvasTexture(canvas);
+    texture.colorSpace = THREE.SRGBColorSpace;
+    texture.wrapS = texture.wrapT = THREE.RepeatWrapping;
+    texture.anisotropy = Math.min(
+        8,
+        renderer.capabilities.getMaxAnisotropy()
+    );
 
-    if (c.style === "short") {
-        topHair = `
-            <path d="M10 15 Q8 1 26 1 Q44 1 42 15
-                L34 12 L29 8 L20 13 L10 18 Z"
-                fill="${c.hair}"/>
-        `;
-    } else if (c.style === "long") {
-        topHair = `
-            <path d="M9 16 Q5 0 26 0 Q46 0 44 18
-                Q29 5 20 11 L10 22 Z"
-                fill="${c.hair}"/>
-        `;
-    } else if (c.style === "curly") {
-        topHair = `
-            <g fill="${c.hair}">
-                <circle cx="12" cy="10" r="8"/>
-                <circle cx="21" cy="6" r="8"/>
-                <circle cx="31" cy="6" r="8"/>
-                <circle cx="40" cy="11" r="8"/>
-                <circle cx="27" cy="12" r="8"/>
-            </g>
-        `;
-    } else if (c.style === "cap") {
-        topHair = `
-            <path d="M10 14 Q9 -1 26 1
-                Q43 0 43 15 Z"
-                fill="#4b2e83"
-                stroke="#30204f" stroke-width="1.5"/>
+    return texture;
+}
 
-            <rect x="10" y="12" width="37"
-                  height="5" rx="2" fill="#b7a57a"/>
+function makeGrassTexture() {
+    const canvas = document.createElement("canvas");
+    canvas.width = canvas.height = 256;
+    const ctx = canvas.getContext("2d");
 
-            <text x="26" y="11" text-anchor="middle"
-                  font-family="Georgia" font-size="10"
-                  font-weight="bold" fill="white">W</text>
-        `;
+    ctx.fillStyle = "#809d5d";
+    ctx.fillRect(0, 0, 256, 256);
+
+    for (let i = 0; i < 18000; i++) {
+        ctx.fillStyle = random() > 0.5
+            ? "rgba(30,60,15,0.09)"
+            : "rgba(220,240,160,0.09)";
+
+        ctx.fillRect(range(0, 256), range(0, 256), 2, 3);
     }
 
-    const face = back ? "" : `
-        <ellipse cx="${side ? 34 : 19}"
-                 cy="21" rx="1.7" ry="2.3" fill="#302320"/>
+    const texture = new THREE.CanvasTexture(canvas);
+    texture.colorSpace = THREE.SRGBColorSpace;
+    texture.wrapS = texture.wrapT = THREE.RepeatWrapping;
+    texture.repeat.set(160, 160);
 
-        ${side ? "" : `
-            <ellipse cx="33" cy="21"
-                     rx="1.7" ry="2.3" fill="#302320"/>
-        `}
-
-        <path d="M${faceX - 3} 29 q3 3 6 0"
-              fill="none" stroke="#704a3b"
-              stroke-width="1.5" stroke-linecap="round"/>
-    `;
-
-    return `
-        <svg xmlns="http://www.w3.org/2000/svg"
-             width="${width}"
-             height="${width * 1.4}"
-             viewBox="0 -2 52 73"
-             aria-hidden="true">
-
-            <ellipse cx="26" cy="66" rx="19" ry="5"
-                     fill="#000000" opacity=".22"/>
-
-            <g transform="${mirror ? "translate(52 0) scale(-1 1)" : ""}">
-
-                <rect x="14" y="46" width="11"
-                      height="16" rx="3"
-                      fill="${c.pants}"/>
-
-                <rect x="27" y="46" width="11"
-                      height="16" rx="3"
-                      fill="${c.pants}"/>
-
-                <rect x="11" y="59" width="15"
-                      height="7" rx="3" fill="#eeeeea"
-                      stroke="#25242b" stroke-width="1.5"/>
-
-                <rect x="27" y="59" width="15"
-                      height="7" rx="3" fill="#eeeeea"
-                      stroke="#25242b" stroke-width="1.5"/>
-
-                <rect x="5" y="32" width="11"
-                      height="19" rx="5" fill="${c.skin}"/>
-
-                <rect x="36" y="32" width="11"
-                      height="19" rx="5" fill="${c.skin}"/>
-
-                <rect x="5" y="30" width="12"
-                      height="11" rx="3" fill="${c.shirt}"/>
-
-                <rect x="35" y="30" width="12"
-                      height="11" rx="3" fill="${c.shirt}"/>
-
-                <rect x="12" y="28" width="28"
-                      height="24" rx="5"
-                      fill="${c.shirt}"
-                      stroke="#000000" stroke-opacity=".15"
-                      stroke-width="1.5"/>
-
-                ${back ? `
-                    <rect x="13" y="31" width="26"
-                          height="22" rx="6"
-                          fill="#282631"/>
-                    <rect x="17" y="43" width="18"
-                          height="7" rx="2"
-                          fill="#44414d"/>
-                ` : `
-                    <text x="26" y="45" text-anchor="middle"
-                          fill="${c.shirt === "#f5f5f5" ? "#4b2e83" : "#ffffff"}"
-                          font-size="15" font-family="Georgia"
-                          font-weight="900">W</text>
-                `}
-
-                ${hair}
-
-                <rect x="20" y="25" width="12"
-                      height="9" rx="3" fill="${c.skin}"/>
-
-                <ellipse cx="10" cy="21" rx="4" ry="5"
-                         fill="${c.skin}"/>
-
-                <ellipse cx="42" cy="21" rx="4" ry="5"
-                         fill="${c.skin}"/>
-
-                <rect x="9" y="4" width="34" height="29"
-                      rx="13" fill="${c.skin}"
-                      stroke="#000000" stroke-opacity=".12"
-                      stroke-width="1.2"/>
-
-                ${back && c.style !== "none" && c.style !== "cap" ? `
-                    <rect x="9" y="3" width="34"
-                          height="27" rx="12"
-                          fill="${c.hair}"/>
-                ` : ""}
-
-                ${face}
-                ${topHair}
-
-            </g>
-        </svg>
-    `;
+    return texture;
 }
 
-function playerIcon() {
-    return L.divIcon({
-        className: "player-icon",
-        iconSize: [44, 62],
-        iconAnchor: [22, 58],
-        html: `
-            <div class="player-body
-                ${game.walking ? "walking" : ""}
-                ${game.running ? "running" : ""}">
-                <div class="player-name-tag">
-                    ${escapeHTML(character.name)}
-                </div>
-                ${characterSVG(44, game.direction)}
-            </div>
-        `
-    });
+function groundPlane(w, d, x, z, mat, y = 0.02) {
+    const object = mesh(
+        new THREE.PlaneGeometry(w, d),
+        mat, x, y, z, scene, false
+    );
+    object.rotation.x = -Math.PI / 2;
+    return object;
 }
 
-function updateCharacterArt() {
-    $("character-preview").innerHTML = characterSVG(135);
-    $("menu-character").innerHTML = characterSVG(65);
+function path(x1, z1, x2, z2, width = 5, mat = mats.path) {
+    const dx = x2 - x1;
+    const dz = z2 - z1;
+    const length = Math.hypot(dx, dz);
 
-    if (playerMarker) {
-        playerMarker.setIcon(playerIcon());
+    const object = box(
+        width, 0.055, length,
+        (x1 + x2) / 2,
+        0.035,
+        (z1 + z2) / 2,
+        mat, scene, false
+    );
+
+    object.rotation.y = Math.atan2(dx, dz);
+
+    mapPaths.push({ x1, z1, x2, z2, width });
+    return object;
+}
+
+function makeTextTexture(text, options = {}) {
+    const canvas = document.createElement("canvas");
+    canvas.width = options.width || 1024;
+    canvas.height = options.height || 160;
+
+    const ctx = canvas.getContext("2d");
+
+    if (options.background) {
+        ctx.fillStyle = options.background;
+        ctx.beginPath();
+        ctx.roundRect(4, 4, canvas.width - 8, canvas.height - 8, 25);
+        ctx.fill();
     }
+
+    ctx.font = `bold ${options.fontSize || 65}px Arial`;
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillStyle = options.color || "#ffffff";
+
+    if (options.outline) {
+        ctx.strokeStyle = "#20152d";
+        ctx.lineWidth = 9;
+        ctx.strokeText(text, canvas.width / 2, canvas.height / 2);
+    }
+
+    ctx.fillText(
+        text,
+        canvas.width / 2,
+        canvas.height / 2,
+        canvas.width - 45
+    );
+
+    const texture = new THREE.CanvasTexture(canvas);
+    texture.colorSpace = THREE.SRGBColorSpace;
+    return texture;
 }
 
-/* =========================================
-   MAP INITIALIZATION
-   ========================================= */
-
-function initializeMaps() {
-    map = L.map("map", {
-        center: CAMPUS_CENTER,
-        zoom: 16,
-        minZoom: SETTINGS.minZoom,
-        maxZoom: SETTINGS.maxZoom,
-        zoomControl: false,
-        attributionControl: true,
-        dragging: false,
-        keyboard: false,
-        doubleClickZoom: false,
-        scrollWheelZoom: false,
-        touchZoom: false,
-        boxZoom: false,
-        zoomAnimation: true,
-        maxBounds: CAMPUS_BOUNDS,
-        maxBoundsViscosity: 1
-    });
-
-    map.attributionControl.setPrefix(false);
-
-    const tileURL =
-        "https://tile.openstreetmap.org/{z}/{x}/{y}.png";
-
-    const attribution =
-        '&copy; <a href="https://www.openstreetmap.org/copyright" ' +
-        'target="_blank" rel="noopener">OpenStreetMap contributors</a>';
-
-    const tiles = L.tileLayer(tileURL, {
-        maxZoom: 19,
-        minZoom: 14,
-        attribution,
-        keepBuffer: 2,
-        updateWhenIdle: true
-    }).addTo(map);
-
-    minimap = L.map("minimap", {
-        center: SPAWN,
-        zoom: 15,
-        zoomControl: false,
-        attributionControl: true,
-        dragging: false,
-        keyboard: false,
-        scrollWheelZoom: false,
-        doubleClickZoom: false,
-        touchZoom: false,
-        boxZoom: false
-    });
-
-    minimap.attributionControl.setPrefix(false);
-
-    L.tileLayer(tileURL, {
-        maxZoom: 19,
-        attribution,
-        updateWhenIdle: true
-    }).addTo(minimap);
-
-    playerMarker = L.marker(game.position, {
-        icon: playerIcon(),
-        zIndexOffset: 10000,
-        interactive: false
-    }).addTo(map);
-
-    minimapPlayer = L.circleMarker(game.position, {
-        radius: 5,
+function label(text, x, y, z, width = 20) {
+    const texture = makeTextTexture(text, {
+        background: "rgba(34,21,53,0.88)",
         color: "#ffffff",
-        weight: 2,
-        fillColor: "#4b2e83",
-        fillOpacity: 1
-    }).addTo(minimap);
+        fontSize: 64
+    });
 
-    for (const landmark of LANDMARKS) {
-        const marker = L.marker(landmark.position, {
-            icon: createLandmarkIcon(landmark),
-            zIndexOffset: 100
-        }).addTo(map);
+    const sprite = new THREE.Sprite(
+        new THREE.SpriteMaterial({
+            map: texture,
+            transparent: true,
+            depthTest: true,
+            depthWrite: false
+        })
+    );
 
-        marker.bindTooltip(landmark.name, {
-            permanent: false,
-            direction: "top",
-            offset: [0, -15],
-            className: "campus-label"
-        });
+    sprite.position.set(x, y, z);
+    sprite.scale.set(width, width * 160 / 1024, 1);
+    scene.add(sprite);
 
-        marker.on("click", event => {
-            L.DomEvent.stopPropagation(event);
+    return sprite;
+}
 
-            if (game.mode !== "playing") return;
+function sign(text, w, h, x, y, z, parent, rotation = 0) {
+    const texture = makeTextTexture(text, {
+        background: "#4b2e83",
+        color: "#e8d3a2"
+    });
 
-            const distance = map.distance(
-                game.position,
-                landmark.position
+    const object = mesh(
+        new THREE.PlaneGeometry(w, h),
+        new THREE.MeshBasicMaterial({ map: texture }),
+        x, y, z, parent, false
+    );
+
+    object.rotation.y = rotation;
+    return object;
+}
+
+function landmark(name, x, z, radius, labelY, description, labelX = x, labelZ = z) {
+    const item = {
+        id: landmarks.length,
+        name,
+        x,
+        z,
+        radius,
+        description,
+        sprite: label(name, labelX, labelY, labelZ)
+    };
+
+    landmarks.push(item);
+    return item;
+}
+
+/* =========================================================
+   LIGHTING AND SKY
+   ========================================================= */
+
+const hemisphere = new THREE.HemisphereLight(
+    0xd8edff,
+    0x75835c,
+    2.2
+);
+scene.add(hemisphere);
+
+const sunlight = new THREE.DirectionalLight(0xffedce, 3.1);
+sunlight.position.set(-180, 240, -110);
+sunlight.castShadow = true;
+
+sunlight.shadow.mapSize.set(2048, 2048);
+sunlight.shadow.camera.left = -100;
+sunlight.shadow.camera.right = 100;
+sunlight.shadow.camera.top = 100;
+sunlight.shadow.camera.bottom = -100;
+sunlight.shadow.camera.near = 1;
+sunlight.shadow.camera.far = 600;
+sunlight.shadow.normalBias = 0.12;
+sunlight.shadow.bias = -0.00015;
+
+scene.add(sunlight);
+scene.add(sunlight.target);
+
+const sun = mesh(
+    new THREE.SphereGeometry(30, 24, 16),
+    new THREE.MeshBasicMaterial({ color: 0xfff3c5, fog: false }),
+    -650, 700, -850,
+    scene, false
+);
+
+const cloudMat = new THREE.MeshBasicMaterial({
+    color: 0xffffff,
+    transparent: true,
+    opacity: 0.9,
+    fog: false
+});
+
+for (let i = 0; i < 22; i++) {
+    const cloud = groupAt(
+        range(-1100, 1100),
+        range(130, 230),
+        range(-1100, 1100)
+    );
+
+    for (let j = 0; j < 7; j++) {
+        const puff = mesh(
+            unitSphere,
+            cloudMat,
+            j * 14 - 42,
+            range(-3, 8),
+            range(-9, 9),
+            cloud, false
+        );
+
+        puff.scale.set(
+            range(16, 30),
+            range(7, 13),
+            range(12, 23)
+        );
+    }
+
+    clouds.push(cloud);
+}
+
+/* =========================================================
+   TERRAIN AND CAMPUS PATHS
+   ========================================================= */
+
+$("loading-bar").style.width = "15%";
+
+const grassTexture = makeGrassTexture();
+
+groundPlane(
+    1800, 1800, 0, 0,
+    material(0xffffff, { map: grassTexture }),
+    -0.06
+);
+
+const plazaTexture = makeBrickTexture("#a65f50", "#b99a87", 16, 8);
+plazaTexture.repeat.set(13, 11);
+
+const plazaMat = material(0xffffff, {
+    map: plazaTexture
+});
+
+groundPlane(76, 64, 0, 0, plazaMat, 0.055);
+
+path(-210, 35, 255, 35, 8);
+path(-220, -110, 225, -110, 9);
+path(-75, -220, -75, 240, 7);
+path(65, -215, 65, 235, 7);
+path(-200, 130, 245, 130, 8);
+path(-170, -190, -170, 220, 7);
+path(185, -200, 185, 270, 8);
+
+path(0, 30, 0, 220, 16);
+path(0, -30, 0, -115, 9);
+path(-75, 0, -38, 0, 12);
+path(38, 0, 65, 0, 12);
+path(65, 35, 185, 130, 7);
+path(185, 130, 280, 170, 8);
+path(65, -110, 185, -40, 5);
+path(-75, -110, 65, -40, 5);
+path(-170, 130, -75, 35, 5);
+path(185, -110, 260, -110, 7);
+
+path(-245, -225, 315, -225, 13, mats.asphalt);
+path(-245, -225, -245, 300, 13, mats.asphalt);
+path(315, -225, 315, 290, 12, mats.asphalt);
+
+for (let x = -230; x < 310; x += 12) {
+    box(5, 0.02, 0.18, x, 0.075, -225, mats.gold, scene, false);
+}
+
+for (let z = -210; z < 295; z += 12) {
+    box(0.18, 0.02, 5, -245, 0.075, z, mats.gold, scene, false);
+}
+
+landmark(
+    "Red Square",
+    0, 0, 30, 5,
+    "The historic brick heart of campus."
+);
+
+/* =========================================================
+   ARCHITECTURE HELPERS
+   ========================================================= */
+
+const wallTexture = makeBrickTexture("#a17760", "#b4a38d");
+wallTexture.repeat.set(4, 3);
+
+const texturedBrick = material(0xffffff, {
+    map: wallTexture
+});
+
+function windowPanel(parent, x, y, z, w, h, rotation = 0) {
+    const g = groupAt(x, y, z, parent);
+    g.rotation.y = rotation;
+
+    box(w + 0.25, h + 0.25, 0.14, 0, 0, 0, mats.frame, g);
+    box(w, h, 0.15, 0, 0, 0.08, mats.window, g);
+
+    box(0.09, h, 0.18, 0, 0, 0.15, mats.frame, g);
+    box(w, 0.09, 0.18, 0, 0, 0.15, mats.frame, g);
+
+    box(w + 0.45, 0.17, 0.42, 0, -h / 2 - 0.1, 0.12, mats.stone, g);
+
+    return g;
+}
+
+function archShape(w, h) {
+    const shape = new THREE.Shape();
+    const shoulder = h * 0.62;
+
+    shape.moveTo(-w / 2, 0);
+    shape.lineTo(w / 2, 0);
+    shape.lineTo(w / 2, shoulder);
+    shape.quadraticCurveTo(w / 2, h * 0.84, 0, h);
+    shape.quadraticCurveTo(-w / 2, h * 0.84, -w / 2, shoulder);
+    shape.closePath();
+
+    return shape;
+}
+
+function gothicWindow(parent, x, y, z, w, h, rotation = 0) {
+    const g = groupAt(x, y, z, parent);
+    g.rotation.y = rotation;
+
+    mesh(
+        new THREE.ExtrudeGeometry(
+            archShape(w + 0.4, h + 0.25),
+            { depth: 0.18, bevelEnabled: false, curveSegments: 8 }
+        ),
+        mats.limestone,
+        0, -0.1, 0, g
+    );
+
+    mesh(
+        new THREE.ExtrudeGeometry(
+            archShape(w, h),
+            { depth: 0.08, bevelEnabled: false, curveSegments: 8 }
+        ),
+        mats.window,
+        0, 0, 0.21, g
+    );
+
+    for (let i = -1; i <= 1; i++) {
+        box(
+            0.09, h * 0.78, 0.1,
+            i * w / 4, h * 0.39, 0.34,
+            mats.frame, g
+        );
+    }
+
+    box(w, 0.1, 0.12, 0, h * 0.38, 0.34, mats.frame, g);
+    box(w, 0.1, 0.12, 0, h * 0.63, 0.34, mats.frame, g);
+    box(w + 0.5, 0.2, 0.45, 0, -0.12, 0.12, mats.stone, g);
+}
+
+function gableRoof(parent, w, d, y, rise, mat = mats.roof) {
+    const shape = new THREE.Shape();
+
+    shape.moveTo(-w / 2, 0);
+    shape.lineTo(w / 2, 0);
+    shape.lineTo(0, rise);
+    shape.closePath();
+
+    return mesh(
+        new THREE.ExtrudeGeometry(shape, {
+            depth: d,
+            bevelEnabled: false
+        }),
+        mat,
+        0, y, -d / 2, parent
+    );
+}
+
+function entrance(parent, x, z, width = 5, rotation = 0) {
+    const g = groupAt(x, 0, z, parent);
+    g.rotation.y = rotation;
+
+    box(width + 0.8, 4.6, 0.5, 0, 2.3, 0, mats.stone, g);
+    box(width, 4, 0.55, 0, 2, 0.12, mats.window, g);
+
+    box(0.15, 4, 0.65, 0, 2, 0.2, mats.frame, g);
+
+    for (let i = 0; i < 3; i++) {
+        box(
+            width + 2,
+            0.18 * (3 - i),
+            0.7,
+            0,
+            0.09 * (3 - i),
+            0.65 + i * 0.7,
+            mats.stone, g
+        );
+    }
+}
+
+function building({
+    name, x, z, w, d, h,
+    wall = texturedBrick,
+    roof = "flat",
+    floors = 3,
+    description,
+    color = "#97745e",
+    entranceSide = 1
+}) {
+    const g = groupAt(x, 0, z);
+
+    box(w, h, d, 0, h / 2, 0, wall, g);
+    box(w + 0.7, 0.65, d + 0.7, 0, 0.32, 0, mats.stone, g);
+
+    for (let floor = 1; floor < floors; floor++) {
+        box(
+            w + 0.18, 0.25, d + 0.18,
+            0, floor * h / floors, 0,
+            mats.stone, g
+        );
+    }
+
+    if (roof === "gable") {
+        gableRoof(g, w + 1, d + 1, h, w * 0.18);
+    } else {
+        box(w + 1, 0.65, d + 1, 0, h + 0.3, 0, mats.stone, g);
+        box(w - 1, 0.3, d - 1, 0, h + 0.7, 0, mats.roof, g);
+
+        box(w * 0.23, 1.5, d * 0.23, w * 0.18, h + 1.4, 0, mats.roof, g);
+    }
+
+    const floorHeight = h / floors;
+    const nx = Math.max(2, Math.floor(w / 5.5));
+    const nz = Math.max(2, Math.floor(d / 5.5));
+
+    for (let f = 0; f < floors; f++) {
+        const y = floorHeight * (f + 0.55);
+
+        for (let i = 0; i < nx; i++) {
+            const wx = -w / 2 + (i + 0.5) * w / nx;
+
+            for (const side of [-1, 1]) {
+                if (
+                    f === 0 &&
+                    side === entranceSide &&
+                    Math.abs(wx) < 3
+                ) continue;
+
+                windowPanel(
+                    g, wx, y, side * (d / 2 + 0.08),
+                    2.5, floorHeight * 0.58,
+                    side === 1 ? 0 : Math.PI
+                );
+            }
+        }
+
+        for (let i = 0; i < nz; i++) {
+            const wz = -d / 2 + (i + 0.5) * d / nz;
+
+            windowPanel(
+                g, w / 2 + 0.08, y, wz,
+                2.4, floorHeight * 0.58, Math.PI / 2
             );
 
-            if (distance <= SETTINGS.interactionRadius) {
-                showLandmark(landmark);
-            } else {
-                setDestination(landmark.position);
-                showToast("DESTINATION SET", landmark.name);
-            }
+            windowPanel(
+                g, -w / 2 - 0.08, y, wz,
+                2.4, floorHeight * 0.58, -Math.PI / 2
+            );
+        }
+    }
+
+    entrance(
+        g, 0, entranceSide * (d / 2 + 0.15),
+        5, entranceSide === 1 ? 0 : Math.PI
+    );
+
+    sign(
+        name,
+        Math.min(w - 4, 22), 1.7,
+        0, 5.3, entranceSide * (d / 2 + 0.5),
+        g, entranceSide === 1 ? 0 : Math.PI
+    );
+
+    registerBuilding(x, z, w + 0.5, d + 0.5, color);
+
+    landmark(
+        name,
+        x, z,
+        Math.hypot(w / 2, d / 2) + 9,
+        h + (roof === "gable" ? w * 0.18 : 0) + 5,
+        description
+    );
+
+    return g;
+}
+
+/* =========================================================
+   SUZZALLO LIBRARY
+   ========================================================= */
+
+$("loading-bar").style.width = "30%";
+
+function createSuzzallo() {
+    const x = 62;
+    const z = 0;
+    const g = groupAt(x, 0, z);
+
+    // The primary facade faces west toward Red Square.
+    const facade = groupAt(0, 0, 0, g);
+    facade.rotation.y = -Math.PI / 2;
+
+    const w = 62;
+    const d = 30;
+    const h = 23;
+
+    box(w, h, d, 0, h / 2, 0, mats.stone, facade);
+    gableRoof(facade, w + 1, d + 1, h, 10);
+
+    box(w + 0.7, 1, d + 0.7, 0, 1, 0, mats.limestone, facade);
+    box(w + 0.8, 0.6, d + 0.8, 0, 8, 0, mats.limestone, facade);
+    box(w + 1, 0.6, d + 1, 0, h, 0, mats.limestone, facade);
+
+    for (let i = -5; i <= 5; i++) {
+        const wx = i * 5.2;
+
+        gothicWindow(
+            facade, wx, 10, d / 2 + 0.1,
+            3.7, 11.3
+        );
+
+        if (Math.abs(i) > 1) {
+            gothicWindow(
+                facade, wx, 2.1, d / 2 + 0.1,
+                2.7, 4.6
+            );
+        }
+    }
+
+    for (let i = -6; i <= 6; i++) {
+        const wx = i * 4.8;
+
+        box(
+            0.65, 23, 1.25,
+            wx, 11.5, d / 2 + 0.4,
+            mats.limestone, facade
+        );
+
+        box(
+            1.25, 1, 1.7,
+            wx, 23.4, d / 2 + 0.4,
+            mats.limestone, facade
+        );
+
+        const spire = mesh(
+            new THREE.ConeGeometry(0.9, 3.6, 4),
+            mats.limestone,
+            wx, 25.6, d / 2 + 0.4,
+            facade
+        );
+        spire.rotation.y = Math.PI / 4;
+    }
+
+    // Ornate central entrance.
+    gothicWindow(facade, 0, 0.7, d / 2 + 0.7, 6, 7);
+    box(4.7, 4.2, 0.6, 0, 2.2, d / 2 + 1.1, mats.wood, facade);
+
+    box(
+        0.15, 4.2, 0.65,
+        0, 2.2, d / 2 + 1.45,
+        mats.metal, facade
+    );
+
+    for (let i = 0; i < 5; i++) {
+        box(
+            15, (5 - i) * 0.14, 0.9,
+            0, (5 - i) * 0.07, d / 2 + 1 + i * 0.9,
+            mats.stone, facade
+        );
+    }
+
+    // Stylized Gothic tower.
+    const tower = groupAt(-24, 0, -6, facade);
+
+    box(12, 39, 12, 0, 19.5, 0, mats.stone, tower);
+
+    for (const side of [-1, 1]) {
+        gothicWindow(
+            tower, 0, 27, side * 6.1,
+            3.2, 8,
+            side === 1 ? 0 : Math.PI
+        );
+
+        gothicWindow(
+            tower, side * 6.1, 27, 0,
+            3.2, 8,
+            side * Math.PI / 2
+        );
+    }
+
+    box(13, 1.2, 13, 0, 39, 0, mats.limestone, tower);
+
+    for (const tx of [-5.5, 5.5]) {
+        for (const tz of [-5.5, 5.5]) {
+            box(2, 7, 2, tx, 42, tz, mats.limestone, tower);
+
+            mesh(
+                new THREE.ConeGeometry(1.6, 5, 4),
+                mats.roof,
+                tx, 47, tz, tower
+            );
+        }
+    }
+
+    mesh(
+        new THREE.ConeGeometry(8.2, 13, 4),
+        mats.copper,
+        0, 45.5, 0, tower
+    ).rotation.y = Math.PI / 4;
+
+    // Side windows.
+    for (const side of [-1, 1]) {
+        for (let i = -2; i <= 2; i++) {
+            gothicWindow(
+                facade,
+                side * (w / 2 + 0.1),
+                9,
+                i * 5,
+                3.1, 10,
+                side * Math.PI / 2
+            );
+        }
+    }
+
+    sign(
+        "SUZZALLO LIBRARY",
+        16, 1.8,
+        0, 8.5, d / 2 + 0.9,
+        facade
+    );
+
+    registerBuilding(x, z, d, w, "#b7a58b");
+
+    landmark(
+        "Suzzallo Library",
+        x, z, 36, 55,
+        "UW's iconic Collegiate Gothic library."
+    );
+}
+
+createSuzzallo();
+
+/* =========================================================
+   OTHER CAMPUS BUILDINGS
+   ========================================================= */
+
+building({
+    name: "Kane Hall",
+    x: -4,
+    z: -57,
+    w: 58,
+    d: 29,
+    h: 19,
+    floors: 4,
+    wall: material(0xa7a398),
+    description: "One of UW's main lecture hall buildings.",
+    color: "#aaa69b"
+});
+
+building({
+    name: "Allen Library",
+    x: 110,
+    z: -12,
+    w: 45,
+    d: 54,
+    h: 22,
+    floors: 4,
+    wall: material(0xc1b7a4),
+    description: "A major research library adjoining Suzzallo.",
+    color: "#c1b7a4"
+});
+
+building({
+    name: "Mary Gates Hall",
+    x: 61,
+    z: 83,
+    w: 49,
+    d: 34,
+    h: 18,
+    floors: 3,
+    roof: "gable",
+    entranceSide: -1,
+    description: "Home to undergraduate academic programs."
+});
+
+building({
+    name: "Husky Union Building",
+    x: 155,
+    z: 43,
+    w: 54,
+    d: 43,
+    h: 17,
+    floors: 3,
+    description: "The HUB, a gathering place for student life."
+});
+
+building({
+    name: "Mechanical Engineering Building",
+    x: 133,
+    z: 104,
+    w: 44,
+    d: 32,
+    h: 18,
+    floors: 3,
+    description: "Classrooms, laboratories and mechanical engineering."
+});
+
+building({
+    name: "Guggenheim Hall",
+    x: 104,
+    z: 169,
+    w: 44,
+    d: 30,
+    h: 17,
+    floors: 3,
+    roof: "gable",
+    entranceSide: -1,
+    description: "A historic home of engineering at UW."
+});
+
+building({
+    name: "Denny Hall",
+    x: -43,
+    z: -181,
+    w: 48,
+    d: 27,
+    h: 20,
+    floors: 3,
+    wall: mats.stone,
+    roof: "gable",
+    description: "The oldest surviving building on the Seattle campus.",
+    color: "#c1ae92"
+});
+
+/* =========================================================
+   DRUMHELLER FOUNTAIN
+   ========================================================= */
+
+function createFountain() {
+    const x = 0;
+    const z = 114;
+    const g = groupAt(x, 0, z);
+    const radius = 19;
+
+    cylinder(radius + 1.5, radius + 1.5, 0.25, 0, 0.12, 0, mats.stone, g, 64);
+    cylinder(radius, radius, 0.45, 0, 0.24, 0, mats.water, g, 64);
+
+    const ring = mesh(
+        new THREE.TorusGeometry(radius, 0.6, 8, 80),
+        mats.limestone,
+        0, 0.65, 0, g
+    );
+    ring.rotation.x = Math.PI / 2;
+
+    cylinder(1.6, 2.2, 0.5, 0, 0.5, 0, mats.stone, g);
+
+    const count = 650;
+    const positions = new Float32Array(count * 3);
+    const data = [];
+
+    for (let i = 0; i < count; i++) {
+        data.push({
+            phase: random(),
+            angle: range(0, Math.PI * 2),
+            speed: range(0.6, 1.4),
+            spread: range(1.3, 8),
+            height: range(5, 12)
         });
-
-        landmarkMarkers.set(landmark.id, marker);
-
-        L.circleMarker(landmark.position, {
-            radius: 2.5,
-            color: "#4b2e83",
-            weight: 1,
-            fillColor: "#b7a57a",
-            fillOpacity: 1,
-            interactive: false
-        }).addTo(minimap);
     }
 
-    addCherryBlossoms();
+    const geometry = new THREE.BufferGeometry();
+    geometry.setAttribute(
+        "position",
+        new THREE.BufferAttribute(positions, 3)
+    );
 
-    map.on("click", event => {
-        if (game.mode === "playing") {
-            setDestination([
-                event.latlng.lat,
-                event.latlng.lng
-            ]);
-        }
+    const spray = new THREE.Points(
+        geometry,
+        new THREE.PointsMaterial({
+            color: 0xe0f6ff,
+            size: 0.24,
+            transparent: true,
+            opacity: 0.82,
+            depthWrite: false
+        })
+    );
+
+    spray.frustumCulled = false;
+    g.add(spray);
+
+    const rippleMat = new THREE.MeshBasicMaterial({
+        color: 0xb5e7ef,
+        transparent: true,
+        opacity: 0.25,
+        depthWrite: false
     });
 
-    map.on("zoomend", () => {
-        if (game.mode === "playing") {
-            map.panTo(game.position, { animate: false });
-        }
-    });
+    const ripples = [];
 
-    return tiles;
-}
+    for (let i = 0; i < 5; i++) {
+        const ripple = mesh(
+            new THREE.RingGeometry(0.97, 1, 64),
+            rippleMat.clone(),
+            0, 0.49 + i * 0.002, 0,
+            g, false
+        );
 
-function createLandmarkIcon(landmark) {
-    return L.divIcon({
-        className: "landmark-icon",
-        iconSize: [31, 31],
-        iconAnchor: [15, 15],
-        html: `
-            <div class="landmark-bubble
-                ${game.discovered.has(landmark.id)
-                    ? "discovered" : ""}">
-                ${landmark.icon}
-            </div>
-        `
-    });
-}
-
-function addCherryBlossoms() {
-    const locations = [
-        [47.65715, -122.30791],
-        [47.65723, -122.30779],
-        [47.65731, -122.30767],
-        [47.65739, -122.30755],
-        [47.65747, -122.30743],
-        [47.65755, -122.30731],
-        [47.65727, -122.30808],
-        [47.65735, -122.30796],
-        [47.65743, -122.30784],
-        [47.65751, -122.30772],
-        [47.65759, -122.30760],
-        [47.65767, -122.30748]
-    ];
-
-    for (const position of locations) {
-        L.marker(position, {
-            interactive: false,
-            zIndexOffset: -500,
-            icon: L.divIcon({
-                className: "blossom-marker",
-                html: "🌸",
-                iconSize: [24, 24],
-                iconAnchor: [12, 12]
-            })
-        }).addTo(map);
+        ripple.rotation.x = -Math.PI / 2;
+        ripples.push(ripple);
     }
+
+    fountains.push({ geometry, data, ripples });
+
+    colliders.push({
+        circle: true,
+        x, z,
+        radius: radius + 0.8
+    });
+
+    landmark(
+        "Drumheller Fountain",
+        x, z, 29, 15,
+        "Frosh Pond, with a view toward Mount Rainier."
+    );
 }
 
-/* =========================================
-   SCREEN MANAGEMENT
-   ========================================= */
+createFountain();
 
-const screenIDs = [
-    "loading-screen",
-    "title-screen",
-    "customize-screen",
-    "pause-screen",
-    "landmark-screen",
-    "journal-screen"
+/* =========================================================
+   VEGETATION
+   ========================================================= */
+
+const foliageMaterials = [
+    material(0x426f3e),
+    material(0x527f43),
+    material(0x628e49),
+    material(0x789e50),
+    material(0x3e653b)
 ];
 
-function hideScreens() {
-    for (const id of screenIDs) {
-        $(id).classList.add("hidden");
-    }
-}
+const blossomMaterials = [
+    material(0xf5b8ce),
+    material(0xfad2df),
+    material(0xe9a3bd),
+    material(0xffe2eb),
+    material(0xf4c4d6)
+];
 
-function setMode(mode) {
-    game.mode = mode;
-    game.keys.clear();
+const foliageGeometry = new THREE.IcosahedronGeometry(1, 1);
+const trunkGeometry = new THREE.CylinderGeometry(0.17, 0.34, 1, 7);
 
-    game.walking = false;
-    game.running = false;
+const treePositions = [];
 
-    document.querySelectorAll(".pressed").forEach(
-        element => element.classList.remove("pressed")
+function branch(parent, a, b, radius, mat = mats.trunk) {
+    const direction = new THREE.Vector3().subVectors(b, a);
+    const midpoint = new THREE.Vector3().addVectors(a, b).multiplyScalar(0.5);
+
+    const object = mesh(
+        new THREE.CylinderGeometry(radius * 0.55, radius, direction.length(), 6),
+        mat,
+        midpoint.x, midpoint.y, midpoint.z,
+        parent
     );
 
-    if (playerMarker) {
-        playerMarker.setIcon(playerIcon());
-    }
-
-    if (mode !== "playing") {
-        cancelDestination();
-    }
+    object.quaternion.setFromUnitVectors(
+        new THREE.Vector3(0, 1, 0),
+        direction.normalize()
+    );
 }
 
-function showMenu() {
-    hideScreens();
-    setMode("menu");
+function tree(x, z, size = 1, blossom = false) {
+    const g = groupAt(x, 0, z);
+    g.scale.setScalar(size);
 
-    $("game-hud").classList.add("hidden");
-    $("title-screen").classList.remove("hidden");
+    const trunk = mesh(
+        trunkGeometry,
+        mats.trunk,
+        0, 2.5, 0, g
+    );
 
-    updateCharacterArt();
+    trunk.scale.set(1.5, 5, 1.5);
 
-    map.setView(CAMPUS_CENTER, 16, {
-        animate: false
-    });
+    const colors = blossom ? blossomMaterials : foliageMaterials;
 
-    animateMenu();
-}
+    for (let i = 0; i < 5; i++) {
+        const angle = i * Math.PI * 2 / 5 + range(-0.2, 0.2);
+        const bx = Math.cos(angle) * range(1.6, 2.6);
+        const bz = Math.sin(angle) * range(1.6, 2.6);
+        const by = range(4.6, 6.2);
 
-function startGame() {
-    cancelAnimationFrame(menuAnimationFrame);
-
-    hideScreens();
-    setMode("playing");
-    $("game-hud").classList.remove("hidden");
-
-    map.invalidateSize();
-
-    map.setView(game.position, SETTINGS.defaultZoom, {
-        animate: false
-    });
-
-    playerMarker.setLatLng(game.position);
-
-    minimap.invalidateSize();
-    minimap.setView(game.position, 15, {
-        animate: false
-    });
-
-    minimapPlayer.setLatLng(game.position);
-
-    updateCharacterArt();
-    updateHUD();
-    checkLandmarks();
-}
-
-function animateMenu() {
-    cancelAnimationFrame(menuAnimationFrame);
-
-    const start = performance.now();
-
-    function frame(now) {
-        if (game.mode !== "menu") return;
-
-        const t = (now - start) / 24000;
-
-        const center = [
-            CAMPUS_CENTER[0] + Math.sin(t) * 0.0007,
-            CAMPUS_CENTER[1] + Math.cos(t) * 0.0011
-        ];
-
-        map.panTo(center, {
-            animate: false
-        });
-
-        menuAnimationFrame = requestAnimationFrame(frame);
-    }
-
-    menuAnimationFrame = requestAnimationFrame(frame);
-}
-
-function pauseGame() {
-    if (game.mode !== "playing") return;
-
-    hideScreens();
-    setMode("paused");
-
-    $("pause-screen").classList.remove("hidden");
-    saveProgress();
-}
-
-function resumeGame() {
-    hideScreens();
-    setMode("playing");
-
-    $("game-hud").classList.remove("hidden");
-
-    map.panTo(game.position, {
-        animate: false
-    });
-}
-
-function respawn() {
-    cancelDestination();
-
-    game.position = [...SPAWN];
-    game.stamina = 100;
-    game.exhausted = false;
-    game.direction = "south";
-
-    playerMarker.setLatLng(game.position);
-    minimapPlayer.setLatLng(game.position);
-
-    map.setView(game.position, SETTINGS.defaultZoom, {
-        animate: false
-    });
-
-    minimap.panTo(game.position, {
-        animate: false
-    });
-
-    resumeGame();
-    showToast("WELCOME BACK", "Red Square");
-}
-
-/* =========================================
-   CHARACTER CUSTOMIZATION
-   ========================================= */
-
-function createSwatches(property, containerID) {
-    const container = $(containerID);
-    container.innerHTML = "";
-
-    for (const color of PALETTE[property]) {
-        const button = document.createElement("button");
-
-        button.className =
-            "swatch" +
-            (character[property] === color ? " selected" : "");
-
-        button.style.background = color;
-        button.type = "button";
-        button.title = color;
-
-        button.setAttribute(
-            "aria-label",
-            `${property} color ${color}`
+        branch(
+            g,
+            new THREE.Vector3(0, 2.7, 0),
+            new THREE.Vector3(bx, by, bz),
+            0.19
         );
 
-        button.setAttribute(
-            "aria-pressed",
-            String(character[property] === color)
+        const crown = mesh(
+            foliageGeometry,
+            choose(colors),
+            bx, by + 0.8, bz, g
         );
 
-        button.addEventListener("click", () => {
-            character[property] = color;
-            renderCustomization();
-        });
+        crown.scale.set(
+            range(1.9, 2.7),
+            range(1.5, 2.3),
+            range(1.9, 2.7)
+        );
 
-        container.appendChild(button);
-    }
-}
+        crown.rotation.set(random(), random(), random());
 
-function renderCustomization() {
-    $("player-name").value = character.name;
-    $("hair-style").value = character.style;
+        if (blossom) {
+            for (let j = 0; j < 3; j++) {
+                const cluster = mesh(
+                    foliageGeometry,
+                    choose(colors),
+                    bx + range(-1.6, 1.6),
+                    by + range(0.1, 2.3),
+                    bz + range(-1.6, 1.6),
+                    g
+                );
 
-    createSwatches("skin", "skin-swatches");
-    createSwatches("hair", "hair-swatches");
-    createSwatches("shirt", "shirt-swatches");
-    createSwatches("pants", "pants-swatches");
-
-    updateCharacterArt();
-}
-
-function openCustomization() {
-    customReturnMode = game.mode;
-
-    cancelAnimationFrame(menuAnimationFrame);
-
-    hideScreens();
-    setMode("customizing");
-    renderCustomization();
-
-    $("game-hud").classList.add("hidden");
-    $("customize-screen").classList.remove("hidden");
-}
-
-function saveCharacter() {
-    character.name =
-        $("player-name").value.trim().slice(0, 20) || "Husky";
-
-    character.style = $("hair-style").value;
-
-    writeStorage("uw-simulator-character", character);
-
-    if (customReturnMode === "playing") {
-        resumeGame();
-        updateCharacterArt();
-    } else {
-        showMenu();
-    }
-}
-
-function randomizeCharacter() {
-    for (const key of Object.keys(PALETTE)) {
-        const colors = PALETTE[key];
-
-        character[key] =
-            colors[Math.floor(Math.random() * colors.length)];
-    }
-
-    const styles = [
-        "short", "long", "curly", "cap", "none"
-    ];
-
-    character.style =
-        styles[Math.floor(Math.random() * styles.length)];
-
-    renderCustomization();
-}
-
-$("player-name").addEventListener("input", event => {
-    character.name = event.target.value.slice(0, 20);
-    updateCharacterArt();
-});
-
-$("hair-style").addEventListener("change", event => {
-    character.style = event.target.value;
-    updateCharacterArt();
-});
-
-/* =========================================
-   MOVEMENT AND CAMERA
-   ========================================= */
-
-function setDestination(position) {
-    if (!L.latLngBounds(CAMPUS_BOUNDS).contains(position)) {
-        return;
-    }
-
-    cancelDestination();
-
-    game.destination = [...position];
-
-    destinationMarker = L.marker(position, {
-        interactive: false,
-        icon: L.divIcon({
-            className: "fast-travel-icon",
-            html: '<div class="destination-marker"></div>',
-            iconSize: [18, 18],
-            iconAnchor: [9, 9]
-        })
-    }).addTo(map);
-}
-
-function cancelDestination() {
-    game.destination = null;
-
-    if (destinationMarker && map) {
-        map.removeLayer(destinationMarker);
-        destinationMarker = null;
-    }
-}
-
-function getMovementVector() {
-    let x = 0;
-    let y = 0;
-
-    if (game.keys.has("w") || game.keys.has("arrowup")) y += 1;
-    if (game.keys.has("s") || game.keys.has("arrowdown")) y -= 1;
-    if (game.keys.has("a") || game.keys.has("arrowleft")) x -= 1;
-    if (game.keys.has("d") || game.keys.has("arrowright")) x += 1;
-
-    if (x !== 0 || y !== 0) {
-        cancelDestination();
-    } else if (game.destination) {
-        const latitude = game.position[0];
-
-        const longitudeScale =
-            111320 * Math.cos(latitude * Math.PI / 180);
-
-        x = (game.destination[1] - game.position[1])
-            * longitudeScale;
-
-        y = (game.destination[0] - game.position[0])
-            * 111320;
-
-        if (Math.hypot(x, y) < 2) {
-            cancelDestination();
-            x = 0;
-            y = 0;
+                cluster.scale.setScalar(range(0.7, 1.5));
+            }
         }
     }
 
-    const length = Math.hypot(x, y);
+    const top = mesh(
+        foliageGeometry,
+        choose(colors),
+        0, 7.3, 0, g
+    );
 
-    if (length > 0) {
-        x /= length;
-        y /= length;
-    }
+    top.scale.set(2.8, 2.1, 2.8);
 
-    return {
-        x,
-        y,
-        moving: length > 0
-    };
+    treePositions.push({ x, z, blossom });
+
+    colliders.push({
+        circle: true,
+        x, z,
+        radius: 0.43 * size
+    });
+
+    return g;
 }
 
-function updateMovement(dt) {
-    const vector = getMovementVector();
+function pine(x, z, size = 1) {
+    const g = groupAt(x, 0, z);
+    g.scale.setScalar(size);
 
-    const previousDirection = game.direction;
-    const previousWalking = game.walking;
-    const previousRunning = game.running;
+    cylinder(0.22, 0.38, 7, 0, 3.5, 0, mats.trunk, g, 7);
 
-    game.walking = vector.moving;
-
-    if (game.stamina <= 0) {
-        game.exhausted = true;
-    }
-
-    if (game.stamina >= 25 &&
-        !game.keys.has("shift")) {
-        game.exhausted = false;
-    }
-
-    game.running =
-        vector.moving &&
-        game.keys.has("shift") &&
-        !game.exhausted &&
-        game.stamina > 0;
-
-    if (game.running) {
-        game.stamina = Math.max(
-            0,
-            game.stamina - SETTINGS.staminaDrain * dt
-        );
-    } else {
-        game.stamina = Math.min(
-            100,
-            game.stamina + SETTINGS.staminaRecovery * dt
+    for (let i = 0; i < 4; i++) {
+        mesh(
+            new THREE.ConeGeometry(3.2 - i * 0.58, 4.7, 8),
+            foliageMaterials[i % foliageMaterials.length],
+            0, 4 + i * 1.7, 0, g
         );
     }
 
-    if (vector.moving) {
-        if (Math.abs(vector.x) > Math.abs(vector.y)) {
-            game.direction =
-                vector.x > 0 ? "east" : "west";
-        } else {
-            game.direction =
-                vector.y > 0 ? "north" : "south";
+    treePositions.push({ x, z, blossom: false });
+
+    colliders.push({
+        circle: true,
+        x, z,
+        radius: 0.4 * size
+    });
+}
+
+/* =========================================================
+   THE QUAD AND CHERRY BLOSSOMS
+   ========================================================= */
+
+function createQuad() {
+    const x = -5;
+    const z = -121;
+
+    groundPlane(
+        91, 82, x, z,
+        material(0x89ac61),
+        0.008
+    );
+
+    path(x - 43, z, x + 43, z, 4.5);
+    path(x, z - 40, x, z + 40, 4.5);
+
+    path(x - 42, z - 38, x + 42, z + 38, 3.4);
+    path(x + 42, z - 38, x - 42, z + 38, 3.4);
+
+    for (let i = 0; i < 8; i++) {
+        tree(x - 37 + i * 10.5, z - 29, range(0.85, 1.1), true);
+        tree(x - 37 + i * 10.5, z + 29, range(0.85, 1.1), true);
+    }
+
+    for (let i = 0; i < 3; i++) {
+        tree(x - 36, z - 15 + i * 15, 1, true);
+        tree(x + 36, z - 15 + i * 15, 1, true);
+    }
+
+    const petalMat = new THREE.MeshBasicMaterial({
+        color: 0xf6c2d7,
+        side: THREE.DoubleSide
+    });
+
+    const petalGeometry = new THREE.PlaneGeometry(0.14, 0.09);
+
+    for (let i = 0; i < 100; i++) {
+        const petal = mesh(
+            petalGeometry,
+            petalMat,
+            x + range(-40, 40),
+            range(0.2, 8),
+            z + range(-33, 33),
+            scene, false
+        );
+
+        petals.push({
+            mesh: petal,
+            speed: range(0.3, 0.85),
+            phase: range(0, 6.28),
+            x: petal.position.x,
+            z: petal.position.z
+        });
+    }
+
+    landmark(
+        "The Quad",
+        x, z, 33, 12,
+        "The famous cherry blossoms of the Liberal Arts Quadrangle."
+    );
+}
+
+createQuad();
+
+/* =========================================================
+   HUSKY STADIUM
+   ========================================================= */
+
+$("loading-bar").style.width = "55%";
+
+function createStadium() {
+    const x = 244;
+    const z = 202;
+    const g = groupAt(x, 0, z);
+
+    const concrete = material(0xb1b0ac);
+    const seatPurple = material(0x4b2e83);
+    const seatGold = material(0xc8ae65);
+
+    box(100, 0.3, 112, 0, 0.15, 0, concrete, g);
+
+    // Football field.
+    box(
+        48, 0.12, 92,
+        0, 0.37, 0,
+        material(0x398749), g
+    );
+
+    for (let i = 0; i < 10; i++) {
+        box(
+            48, 0.025, 8.2,
+            0, 0.445, -36.9 + i * 8.2,
+            material(i % 2 ? 0x3e8d4c : 0x358046),
+            g, false
+        );
+    }
+
+    box(48, 0.04, 8, 0, 0.46, -42, seatPurple, g, false);
+    box(48, 0.04, 8, 0, 0.46, 42, seatPurple, g, false);
+
+    for (let i = -5; i <= 5; i++) {
+        box(48, 0.025, 0.15, 0, 0.48, i * 7.6, mats.white, g, false);
+    }
+
+    for (const sx of [-1, 1]) {
+        box(0.18, 0.025, 92, sx * 24, 0.48, 0, mats.white, g, false);
+
+        for (let i = 0; i < 19; i++) {
+            box(
+                1.2, 0.025, 0.13,
+                sx * 6.5, 0.48, -34.2 + i * 3.8,
+                mats.white, g, false
+            );
         }
+    }
 
-        let speed = game.running
-            ? SETTINGS.sprintSpeed
-            : SETTINGS.walkingSpeed;
+    function fieldText(text, x, z, w, h, rotation = 0) {
+        const texture = makeTextTexture(text, {
+            color: "#e8d3a2",
+            fontSize: 100
+        });
 
-        let step = speed * dt;
+        const object = mesh(
+            new THREE.PlaneGeometry(w, h),
+            new THREE.MeshBasicMaterial({
+                map: texture,
+                transparent: true,
+                depthWrite: false
+            }),
+            x, 0.51, z, g, false
+        );
 
-        if (game.destination) {
-            step = Math.min(
-                step,
-                map.distance(game.position, game.destination)
+        object.rotation.x = -Math.PI / 2;
+        object.rotation.z = rotation;
+    }
+
+    fieldText("WASHINGTON", 0, -42, 43, 7);
+    fieldText("HUSKIES", 0, 42, 40, 7, Math.PI);
+    fieldText("W", 0, 0, 18, 12);
+
+    // Tiered seating on both sides.
+    for (const side of [-1, 1]) {
+        for (let row = 0; row < 14; row++) {
+            const px = side * (27 + row * 1.35);
+            const height = 1.1 + row * 0.82;
+
+            box(1.4, height, 102, px, height / 2, 0, concrete, g);
+
+            box(
+                1.02, 0.35, 100,
+                px, height + 0.18, 0,
+                row % 5 === 0 ? seatGold : seatPurple, g
             );
         }
 
-        const latitude = game.position[0];
+        // Upper decks and canopy supports.
+        for (let i = 0; i < 8; i++) {
+            const pz = -45 + i * 13;
 
-        const metersPerLongitude =
-            111320 * Math.cos(latitude * Math.PI / 180);
-
-        const nextPosition = [
-            game.position[0] + vector.y * step / 111320,
-
-            game.position[1] +
-                vector.x * step / metersPerLongitude
-        ];
-
-        if (L.latLngBounds(CAMPUS_BOUNDS).contains(nextPosition)) {
-            game.distance += map.distance(
-                game.position,
-                nextPosition
+            box(
+                1.3, 25, 1.3,
+                side * 46, 12.5, pz,
+                concrete, g
             );
 
-            game.position = nextPosition;
+            box(
+                14, 0.7, 1,
+                side * 40, 25, pz,
+                mats.metal, g
+            );
+        }
 
-            playerMarker.setLatLng(game.position);
-            minimapPlayer.setLatLng(game.position);
+        const canopy = box(
+            18, 0.7, 105,
+            side * 40, 26, 0,
+            mats.roof, g
+        );
 
-            map.panTo(game.position, {
-                animate: false
-            });
-        } else {
-            cancelDestination();
+        canopy.rotation.z = side * 0.12;
+    }
+
+    // End-zone seating.
+    for (const side of [-1, 1]) {
+        for (let row = 0; row < 6; row++) {
+            const pz = side * (47 + row * 1.4);
+            const height = 0.8 + row * 0.75;
+
+            box(49, height, 1.4, 0, height / 2, pz, concrete, g);
+            box(
+                48, 0.3, 1.05,
+                0, height + 0.15, pz,
+                row % 3 ? seatPurple : seatGold, g
+            );
+        }
+
+        const goal = groupAt(0, 0.5, side * 43, g);
+
+        cylinder(0.12, 0.12, 4, 0, 2, 0, seatGold, goal);
+        box(5.6, 0.18, 0.18, 0, 4, 0, seatGold, goal);
+
+        cylinder(0.09, 0.09, 6, -2.8, 7, 0, seatGold, goal);
+        cylinder(0.09, 0.09, 6, 2.8, 7, 0, seatGold, goal);
+    }
+
+    // Scoreboard.
+    box(28, 10, 1.6, 0, 15, -56, mats.metal, g);
+    box(25, 7, 0.2, 0, 15, -55.1, mats.purple, g);
+
+    sign("GO HUSKIES!", 24, 5, 0, 15, -54.9, g);
+
+    for (const lx of [-49, 49]) {
+        for (const lz of [-49, 49]) {
+            cylinder(0.45, 0.65, 33, lx, 16.5, lz, mats.metal, g);
+
+            box(5, 2.2, 1, lx, 33, lz, mats.white, g);
         }
     }
+
+    sign("HUSKY STADIUM", 29, 3, 0, 7, -56.1, g, Math.PI);
+
+    // The stadium exterior is solid; interior access is not modeled.
+    registerBuilding(x, z, 100, 113, "#68528c");
+
+    landmark(
+        "Husky Stadium",
+        x, z, 85, 37,
+        "Home of Washington Huskies football."
+    );
+}
+
+createStadium();
+
+/* =========================================================
+   UNION BAY AND WATERFRONT
+   ========================================================= */
+
+function createLake() {
+    const lakeMat = new THREE.MeshStandardMaterial({
+        color: 0x438eb4,
+        roughness: 0.25,
+        metalness: 0.22
+    });
+
+    const geometry = new THREE.PlaneGeometry(800, 1000, 60, 60);
+    geometry.rotateX(-Math.PI / 2);
+
+    const lake = mesh(
+        geometry,
+        lakeMat,
+        760, 0.16, 150,
+        scene, false
+    );
+
+    const base = geometry.attributes.position.array.slice();
+
+    waterSurfaces.push({ mesh: lake, base });
+
+    // Shoreline.
+    box(6, 0.4, 650, 357, 0.2, 50, mats.stone, scene, false);
+
+    path(345, -210, 345, 300, 5);
+
+    // Dock.
+    box(38, 0.6, 8, 377, 0.6, 85, mats.wood);
+
+    for (let i = 0; i < 6; i++) {
+        for (const side of [-1, 1]) {
+            cylinder(
+                0.25, 0.25, 2.5,
+                360 + i * 6.5, 1, 85 + side * 3.6,
+                mats.wood
+            );
+        }
+    }
+
+    // Small sailboats.
+    for (let i = 0; i < 6; i++) {
+        const boat = groupAt(
+            range(430, 650),
+            0.45,
+            range(-100, 280)
+        );
+
+        boat.rotation.y = range(-Math.PI, Math.PI);
+
+        const hull = sphere(1, 0, 0, 0, mats.white, boat);
+        hull.scale.set(1.6, 0.55, 4);
+
+        cylinder(0.06, 0.06, 7, 0, 3.5, 0, mats.metal, boat);
+
+        const sail = new THREE.Shape();
+        sail.moveTo(0, 0);
+        sail.lineTo(3.2, 0);
+        sail.lineTo(0, 6);
+        sail.closePath();
+
+        mesh(
+            new THREE.ShapeGeometry(sail),
+            material(0xfff8e7, { side: THREE.DoubleSide }),
+            0, 0.8, 0, boat
+        );
+    }
+
+    landmark(
+        "Union Bay",
+        342, 85, 24, 8,
+        "The Lake Washington waterfront beside campus."
+    );
+}
+
+createLake();
+
+/* =========================================================
+   MOUNT RAINIER
+   ========================================================= */
+
+function createMountain(x, z, radius, height, snowLine = 0.58) {
+    const segments = 80;
+    const rings = 35;
+
+    const vertices = [];
+    const colors = [];
+    const indices = [];
+
+    const rock = new THREE.Color(0x74818c);
+    const snow = new THREE.Color(0xf5f8fa);
+
+    for (let r = 0; r <= rings; r++) {
+        const t = r / rings;
+
+        for (let s = 0; s <= segments; s++) {
+            const a = s / segments * Math.PI * 2;
+
+            const ridge =
+                1 +
+                0.12 * Math.sin(a * 7) +
+                0.07 * Math.cos(a * 13 + t * 8);
+
+            const rr = radius * t * ridge;
+
+            const y = height * Math.pow(1 - t, 1.65) +
+                Math.sin(a * 11 + t * 15) *
+                Math.sin(t * Math.PI) * height * 0.035;
+
+            vertices.push(
+                Math.cos(a) * rr,
+                Math.max(0, y),
+                Math.sin(a) * rr
+            );
+
+            const threshold =
+                snowLine +
+                0.09 * Math.sin(a * 9) +
+                0.05 * Math.cos(a * 17);
+
+            const c = rock.clone().lerp(
+                snow,
+                clamp((y / height - threshold) * 14, 0, 1)
+            );
+
+            c.multiplyScalar(range(0.91, 1.06));
+            colors.push(c.r, c.g, c.b);
+        }
+    }
+
+    for (let r = 0; r < rings; r++) {
+        for (let s = 0; s < segments; s++) {
+            const a = r * (segments + 1) + s;
+            const b = a + segments + 1;
+
+            indices.push(a, a + 1, b);
+            indices.push(a + 1, b + 1, b);
+        }
+    }
+
+    const geometry = new THREE.BufferGeometry();
+
+    geometry.setAttribute(
+        "position",
+        new THREE.Float32BufferAttribute(vertices, 3)
+    );
+
+    geometry.setAttribute(
+        "color",
+        new THREE.Float32BufferAttribute(colors, 3)
+    );
+
+    geometry.setIndex(indices);
+    geometry.computeVertexNormals();
+
+    mesh(
+        geometry,
+        new THREE.MeshStandardMaterial({
+            vertexColors: true,
+            roughness: 1,
+            side: THREE.DoubleSide
+        }),
+        x, -10, z,
+        scene, false
+    );
+}
+
+createMountain(180, 1420, 430, 420, 0.42);
+createMountain(-250, 1520, 320, 170, 0.85);
+createMountain(580, 1560, 340, 185, 0.8);
+
+/* =========================================================
+   CAMPUS STREET FURNITURE
+   ========================================================= */
+
+function bench(x, z, rotation = 0) {
+    const g = groupAt(x, 0, z);
+    g.rotation.y = rotation;
+
+    for (const side of [-1, 1]) {
+        box(0.16, 0.85, 0.65, side * 0.85, 0.42, 0, mats.metal, g);
+    }
+
+    for (let i = 0; i < 4; i++) {
+        box(
+            2.4, 0.12, 0.17,
+            0, 0.83, -0.3 + i * 0.19,
+            mats.wood, g
+        );
+    }
+
+    for (let i = 0; i < 3; i++) {
+        box(
+            2.4, 0.18, 0.12,
+            0, 1.1 + i * 0.22, -0.37,
+            mats.wood, g
+        );
+    }
+}
+
+function lamp(x, z) {
+    const g = groupAt(x, 0, z);
+
+    cylinder(0.12, 0.22, 0.5, 0, 0.25, 0, mats.metal, g);
+    cylinder(0.065, 0.1, 4.8, 0, 2.7, 0, mats.metal, g);
+
+    box(0.55, 0.7, 0.55, 0, 5.2, 0, mats.metal, g);
+
+    box(
+        0.47, 0.52, 0.47,
+        0, 5.2, 0,
+        material(0xffedbb, {
+            emissive: 0xffdd88,
+            emissiveIntensity: 0.35
+        }),
+        g
+    );
+
+    mesh(
+        new THREE.ConeGeometry(0.5, 0.4, 4),
+        mats.metal,
+        0, 5.8, 0, g
+    );
+}
+
+function banner(x, z, rotation = 0) {
+    const g = groupAt(x, 0, z);
+    g.rotation.y = rotation;
+
+    cylinder(0.09, 0.14, 7, 0, 3.5, 0, mats.metal, g);
+    box(2.3, 0.08, 0.08, 0.9, 6.5, 0, mats.metal, g);
+
+    const texture = makeTextTexture("W", {
+        width: 256,
+        height: 512,
+        fontSize: 185,
+        background: "#4b2e83",
+        color: "#e8d3a2"
+    });
+
+    mesh(
+        new THREE.PlaneGeometry(1.8, 3.5),
+        new THREE.MeshBasicMaterial({
+            map: texture,
+            side: THREE.DoubleSide
+        }),
+        1, 4.7, 0, g, false
+    );
+}
+
+function bollard(x, z) {
+    cylinder(0.17, 0.2, 0.85, x, 0.425, z, mats.stone);
+}
+
+for (let z = 43; z < 220; z += 22) {
+    lamp(-10, z);
+    lamp(10, z);
+
+    if (Math.abs(z - 114) > 26) {
+        bench(-14, z, Math.PI / 2);
+        bench(14, z, -Math.PI / 2);
+    }
+}
+
+for (let x = -30; x <= 30; x += 15) {
+    bollard(x, 32);
+}
+
+banner(-30, 29);
+banner(30, 29);
+banner(-30, -29);
+banner(30, -29);
+
+for (let x = -155; x <= 275; x += 28) {
+    lamp(x, -116);
+    lamp(x, 136);
+}
+
+for (let i = 0; i < 5; i++) {
+    bench(-25 + i * 12, -150);
+    bench(-25 + i * 12, -91, Math.PI);
+}
+
+/* =========================================================
+   ADDITIONAL CAMPUS GREENERY
+   ========================================================= */
+
+function pointSegmentDistance(px, pz, ax, az, bx, bz) {
+    const dx = bx - ax;
+    const dz = bz - az;
+    const lengthSq = dx * dx + dz * dz;
+
+    const t = lengthSq === 0
+        ? 0
+        : clamp(((px - ax) * dx + (pz - az) * dz) / lengthSq, 0, 1);
+
+    return Math.hypot(px - ax - t * dx, pz - az - t * dz);
+}
+
+function canPlant(x, z) {
+    if (Math.abs(x) < 43 && Math.abs(z) < 38) return false;
+    if (Math.abs(x + 5) < 50 && Math.abs(z + 121) < 45) return false;
+    if (Math.hypot(x, z - 114) < 25) return false;
+
+    for (const c of colliders) {
+        if (c.circle) {
+            if (Math.hypot(x - c.x, z - c.z) < c.radius + 3) {
+                return false;
+            }
+        } else if (
+            x > c.minX - 5 &&
+            x < c.maxX + 5 &&
+            z > c.minZ - 5 &&
+            z < c.maxZ + 5
+        ) {
+            return false;
+        }
+    }
+
+    for (const p of mapPaths) {
+        if (
+            pointSegmentDistance(
+                x, z,
+                p.x1, p.z1,
+                p.x2, p.z2
+            ) < p.width / 2 + 3
+        ) {
+            return false;
+        }
+    }
+
+    for (const t of treePositions) {
+        if (Math.hypot(x - t.x, z - t.z) < 7) return false;
+    }
+
+    return true;
+}
+
+let planted = 0;
+
+for (let i = 0; i < 2200 && planted < 160; i++) {
+    const x = range(-225, 340);
+    const z = range(-215, 290);
+
+    if (!canPlant(x, z)) continue;
+
+    if (random() < 0.25) {
+        pine(x, z, range(0.8, 1.45));
+    } else {
+        tree(x, z, range(0.7, 1.2));
+    }
+
+    planted++;
+}
+
+for (const side of [-1, 1]) {
+    for (let z = 47; z < 225; z += 20) {
+        if (Math.abs(z - 114) > 25) {
+            tree(side * 23, z, 0.95);
+        }
+    }
+}
+
+/* =========================================================
+   PLAYER CHARACTER
+   ========================================================= */
+
+$("loading-bar").style.width = "80%";
+
+const player = groupAt(spawn.x, 0, spawn.z);
+
+const outfitMat = material(PURPLE);
+const skinMat = material(0xd9a77d);
+const pantsMat = material(0x29303c);
+const shoesMat = material(0x202027);
+const hairMat = material(0x30251f);
+
+const character = groupAt(0, 0, 0, player);
+
+const torso = box(
+    0.84, 0.92, 0.48,
+    0, 1.55, 0,
+    outfitMat, character
+);
+
+box(0.78, 0.14, 0.5, 0, 1.13, 0, outfitMat, character);
+
+const hood = sphere(0.33, 0, 1.97, -0.22, outfitMat, character);
+hood.scale.set(1.05, 0.75, 0.65);
+
+cylinder(0.15, 0.17, 0.22, 0, 2.05, 0, skinMat, character);
+
+const head = box(
+    0.57, 0.62, 0.55,
+    0, 2.4, 0,
+    skinMat, character
+);
+
+box(0.6, 0.18, 0.58, 0, 2.66, -0.015, hairMat, character);
+box(0.59, 0.35, 0.15, 0, 2.48, -0.25, hairMat, character);
+
+for (const side of [-1, 1]) {
+    box(
+        0.08, 0.18, 0.14,
+        side * 0.31, 2.38, 0,
+        skinMat, character
+    );
+
+    box(
+        0.065, 0.075, 0.02,
+        side * 0.12, 2.44, 0.282,
+        shoesMat, character
+    );
+}
+
+box(0.13, 0.025, 0.02, 0, 2.26, 0.282, hairMat, character);
+
+// Hoodie chest logo.
+const logoTexture = makeTextTexture("W", {
+    width: 256,
+    height: 256,
+    fontSize: 210,
+    color: "#e8d3a2"
+});
+
+mesh(
+    new THREE.PlaneGeometry(0.48, 0.48),
+    new THREE.MeshBasicMaterial({
+        map: logoTexture,
+        transparent: true,
+        depthWrite: false
+    }),
+    0, 1.66, 0.245,
+    character, false
+);
+
+// Hoodie drawstrings.
+for (const side of [-1, 1]) {
+    box(
+        0.025, 0.25, 0.025,
+        side * 0.09, 1.89, 0.25,
+        mats.white, character
+    );
+}
+
+// Backpack.
+box(0.65, 0.72, 0.27, 0, 1.56, -0.34, shoesMat, character);
+box(0.54, 0.29, 0.11, 0, 1.35, -0.52, pantsMat, character);
+
+const arms = [];
+const legs = [];
+
+for (const side of [-1, 1]) {
+    const arm = groupAt(side * 0.52, 1.93, 0, character);
+
+    box(0.28, 0.7, 0.3, 0, -0.32, 0, outfitMat, arm);
+    box(0.25, 0.22, 0.25, 0, -0.75, 0, skinMat, arm);
+
+    arms.push(arm);
+
+    const leg = groupAt(side * 0.22, 1.12, 0, character);
+
+    box(0.36, 0.91, 0.37, 0, -0.44, 0, pantsMat, leg);
+    box(0.4, 0.23, 0.61, 0, -1.005, 0.105, shoesMat, leg);
+    box(0.41, 0.065, 0.62, 0, -1.087, 0.105, mats.white, leg);
+
+    legs.push(leg);
+}
+
+const playerShadow = mesh(
+    new THREE.CircleGeometry(0.8, 24),
+    new THREE.MeshBasicMaterial({
+        color: 0x000000,
+        transparent: true,
+        opacity: 0.15,
+        depthWrite: false
+    }),
+    spawn.x, 0.085, spawn.z,
+    scene, false
+);
+
+playerShadow.rotation.x = -Math.PI / 2;
+
+/* =========================================================
+   COLLISION AND MOVEMENT
+   ========================================================= */
+
+function blocked(x, z) {
+    const radius = 0.52;
 
     if (
-        previousDirection !== game.direction ||
-        previousWalking !== game.walking ||
-        previousRunning !== game.running
-    ) {
-        playerMarker.setIcon(playerIcon());
-    }
-}
+        x < bounds.minX + radius ||
+        x > 355 - radius ||
+        z < bounds.minZ + radius ||
+        z > bounds.maxZ - radius
+    ) return true;
 
-/* =========================================
-   LANDMARK DISCOVERY
-   ========================================= */
+    for (const c of colliders) {
+        if (c.circle) {
+            if (
+                Math.hypot(x - c.x, z - c.z) <
+                c.radius + radius
+            ) return true;
 
-function checkLandmarks() {
-    let nearest = null;
-    let nearestDistance = Infinity;
-
-    for (const landmark of LANDMARKS) {
-        const distance = map.distance(
-            game.position,
-            landmark.position
-        );
-
-        if (distance < nearestDistance) {
-            nearest = landmark;
-            nearestDistance = distance;
+            continue;
         }
+
+        const nearestX = clamp(x, c.minX, c.maxX);
+        const nearestZ = clamp(z, c.minZ, c.maxZ);
 
         if (
-            distance <= SETTINGS.discoveryRadius &&
-            !game.discovered.has(landmark.id)
-        ) {
-            discoverLandmark(landmark);
+            (x - nearestX) ** 2 +
+            (z - nearestZ) ** 2 <
+            radius ** 2
+        ) return true;
+    }
+
+    return false;
+}
+
+function jump() {
+    if (running && grounded) {
+        verticalVelocity = 7.2;
+        grounded = false;
+    }
+}
+
+function resetPlayer() {
+    player.position.copy(spawn);
+    verticalVelocity = 0;
+    grounded = true;
+    cameraYaw = Math.PI;
+    cameraPitch = 0.36;
+    cameraDistance = 12;
+    character.rotation.y = 0;
+}
+
+function angleLerp(current, target, amount) {
+    const delta = Math.atan2(
+        Math.sin(target - current),
+        Math.cos(target - current)
+    );
+
+    return current + delta * amount;
+}
+
+let walkCycle = 0;
+let movementBlend = 0;
+
+const forward = new THREE.Vector3();
+const right = new THREE.Vector3();
+const moveDirection = new THREE.Vector3();
+
+function updatePlayer(dt) {
+    let horizontal =
+        (keys.KeyD || keys.ArrowRight ? 1 : 0) -
+        (keys.KeyA || keys.ArrowLeft ? 1 : 0);
+
+    let vertical =
+        (keys.KeyW || keys.ArrowUp ? 1 : 0) -
+        (keys.KeyS || keys.ArrowDown ? 1 : 0);
+
+    horizontal += joystick.x;
+    vertical -= joystick.y;
+
+    forward.set(
+        -Math.sin(cameraYaw),
+        0,
+        -Math.cos(cameraYaw)
+    );
+
+    right.set(
+        Math.cos(cameraYaw),
+        0,
+        -Math.sin(cameraYaw)
+    );
+
+    moveDirection
+        .copy(forward)
+        .multiplyScalar(vertical)
+        .addScaledVector(right, horizontal);
+
+    const moving = moveDirection.lengthSq() > 0.01;
+
+    const sprinting =
+        keys.ShiftLeft ||
+        keys.ShiftRight ||
+        touchRun;
+
+    const speed = sprinting ? 15 : 7.5;
+
+    if (moving) {
+        moveDirection.normalize();
+
+        const dx = moveDirection.x * speed * dt;
+        const dz = moveDirection.z * speed * dt;
+
+        // Axis-separated collision allows sliding along walls.
+        if (!blocked(player.position.x + dx, player.position.z)) {
+            player.position.x += dx;
+        }
+
+        if (!blocked(player.position.x, player.position.z + dz)) {
+            player.position.z += dz;
+        }
+
+        const targetAngle = Math.atan2(
+            moveDirection.x,
+            moveDirection.z
+        );
+
+        character.rotation.y = angleLerp(
+            character.rotation.y,
+            targetAngle,
+            1 - Math.exp(-dt * 14)
+        );
+
+        walkCycle += dt * (sprinting ? 13 : 8.5);
+    }
+
+    movementBlend = THREE.MathUtils.lerp(
+        movementBlend,
+        moving ? 1 : 0,
+        1 - Math.exp(-dt * 12)
+    );
+
+    if (!grounded) {
+        verticalVelocity -= 19 * dt;
+        player.position.y += verticalVelocity * dt;
+
+        if (player.position.y <= 0) {
+            player.position.y = 0;
+            verticalVelocity = 0;
+            grounded = true;
         }
     }
 
-    game.nearest =
-        nearestDistance <= SETTINGS.interactionRadius
-            ? nearest
-            : null;
+    const swing = Math.sin(walkCycle) *
+        movementBlend *
+        (sprinting ? 0.95 : 0.65);
 
-    $("current-location").textContent =
-        nearestDistance < 100
-            ? nearest.name
-            : "UW Seattle Campus";
+    if (grounded) {
+        legs[0].rotation.x = swing;
+        legs[1].rotation.x = -swing;
+        arms[0].rotation.x = -swing * 0.8;
+        arms[1].rotation.x = swing * 0.8;
 
-    const prompt = $("interaction-prompt");
-
-    if (game.nearest) {
-        prompt.classList.remove("hidden");
-
-        prompt.textContent =
-            `E  ·  Explore ${game.nearest.name}`;
+        character.position.y =
+            Math.abs(Math.sin(walkCycle)) *
+            movementBlend * 0.065;
     } else {
-        prompt.classList.add("hidden");
-    }
-}
-
-function discoverLandmark(landmark) {
-    if (game.discovered.has(landmark.id)) return;
-
-    game.discovered.add(landmark.id);
-
-    const marker = landmarkMarkers.get(landmark.id);
-
-    if (marker) {
-        marker.setIcon(createLandmarkIcon(landmark));
+        legs[0].rotation.x = -0.35;
+        legs[1].rotation.x = 0.3;
+        arms[0].rotation.x = -0.5;
+        arms[1].rotation.x = -0.5;
+        character.position.y = 0;
     }
 
-    showToast("LANDMARK DISCOVERED", landmark.name);
-
-    updateHUD();
-    saveProgress();
-
-    if (game.discovered.size === LANDMARKS.length) {
-        showToast(
-            "CAMPUS COMPLETE!",
-            "You are a true Husky!"
-        );
-    }
-}
-
-function interact() {
-    if (game.mode !== "playing") return;
-
-    if (game.nearest) {
-        showLandmark(game.nearest);
-    } else {
-        showToast(
-            "KEEP EXPLORING",
-            "Find a nearby campus landmark"
-        );
-    }
-}
-
-function showLandmark(landmark) {
-    setMode("landmark");
-    hideScreens();
-
-    game.selectedLandmark = landmark;
-
-    const distance = map.distance(
-        game.position,
-        landmark.position
+    character.rotation.x = THREE.MathUtils.lerp(
+        character.rotation.x,
+        moving && sprinting ? 0.12 : 0,
+        1 - Math.exp(-dt * 8)
     );
 
-    if (distance <= SETTINGS.discoveryRadius) {
-        discoverLandmark(landmark);
+    playerShadow.position.x = player.position.x;
+    playerShadow.position.z = player.position.z;
+    playerShadow.material.opacity =
+        0.16 / (1 + player.position.y * 0.7);
+
+    playerShadow.scale.setScalar(
+        1 + player.position.y * 0.13
+    );
+}
+
+/* =========================================================
+   THIRD-PERSON CAMERA
+   ========================================================= */
+
+const cameraTarget = new THREE.Vector3();
+const desiredCamera = new THREE.Vector3();
+const actualTarget = new THREE.Vector3();
+const rayPoint = new THREE.Vector3();
+
+function cameraObstructed(x, y, z) {
+    if (y > 32) return false;
+
+    for (const c of colliders) {
+        if (c.circle) continue;
+
+        if (
+            x > c.minX - 0.35 &&
+            x < c.maxX + 0.35 &&
+            z > c.minZ - 0.35 &&
+            z < c.maxZ + 0.35
+        ) return true;
     }
 
-    $("landmark-symbol").textContent = landmark.icon;
-    $("landmark-title").textContent = landmark.name;
-    $("landmark-description").textContent = landmark.description;
+    return false;
+}
 
-    $("landmark-eyebrow").textContent =
-        game.discovered.has(landmark.id)
-            ? "Landmark discovered"
-            : "Campus landmark";
+function updateCamera(dt, immediate = false) {
+    cameraTarget.copy(player.position);
+    cameraTarget.y += 1.85;
 
-    $("landmark-distance").textContent =
-        `${Math.round(distance)} METERS AWAY`;
+    const distance = cameraDistance;
+    const horizontalDistance = distance * Math.cos(cameraPitch);
 
-    $("walk-landmark-button").classList.toggle(
-        "hidden",
-        distance < 5
+    desiredCamera.set(
+        cameraTarget.x + Math.sin(cameraYaw) * horizontalDistance,
+        cameraTarget.y + Math.sin(cameraPitch) * distance,
+        cameraTarget.z + Math.cos(cameraYaw) * horizontalDistance
     );
 
-    $("landmark-screen").classList.remove("hidden");
-}
+    // Shorten the camera boom when a building blocks the view.
+    let safeFraction = 1;
 
-function showJournal() {
-    if (game.mode !== "playing") return;
+    for (let i = 1; i <= 24; i++) {
+        const fraction = i / 24;
 
-    setMode("journal");
-    hideScreens();
+        rayPoint.lerpVectors(
+            cameraTarget,
+            desiredCamera,
+            fraction
+        );
 
-    $("journal-summary").textContent =
-        `You've discovered ${game.discovered.size} of ` +
-        `${LANDMARKS.length} campus landmarks.`;
-
-    const list = $("journal-list");
-
-    list.innerHTML = "";
-
-    for (const landmark of LANDMARKS) {
-        const discovered =
-            game.discovered.has(landmark.id);
-
-        const button = document.createElement("button");
-
-        button.className = "journal-item";
-        button.style.color = "white";
-        button.style.textAlign = "left";
-        button.style.width = "100%";
-
-        button.innerHTML = `
-            <div class="journal-symbol">
-                ${landmark.icon}
-            </div>
-
-            <div>
-                <div class="journal-name">
-                    ${escapeHTML(landmark.name)}
-                </div>
-                <div class="journal-status">
-                    ${discovered
-                        ? "Discovered"
-                        : "Not yet discovered"}
-                </div>
-            </div>
-
-            <div class="journal-tick">
-                ${discovered ? "✓" : "○"}
-            </div>
-        `;
-
-        button.addEventListener("click", () => {
-            showLandmark(landmark);
-        });
-
-        list.appendChild(button);
+        if (
+            cameraObstructed(
+                rayPoint.x,
+                rayPoint.y,
+                rayPoint.z
+            )
+        ) {
+            safeFraction = Math.max(0.12, (i - 2) / 24);
+            break;
+        }
     }
 
-    $("journal-screen").classList.remove("hidden");
+    desiredCamera.lerpVectors(
+        cameraTarget,
+        desiredCamera,
+        safeFraction
+    );
+
+    desiredCamera.y = Math.max(1.1, desiredCamera.y);
+
+    const smoothing = immediate
+        ? 1
+        : 1 - Math.exp(-dt * 12);
+
+    camera.position.lerp(desiredCamera, smoothing);
+    actualTarget.lerp(cameraTarget, smoothing);
+    camera.lookAt(actualTarget);
 }
 
-/* =========================================
-   HUD AND GAME LOOP
-   ========================================= */
+/* =========================================================
+   DISCOVERY SYSTEM
+   ========================================================= */
 
-function updateHUD() {
-    $("discovery-count").textContent =
-        `${game.discovered.size} / ${LANDMARKS.length}`;
+function createLandmarkList() {
+    $("landmark-list").innerHTML = "";
 
-    $("discovery-progress").style.width =
-        `${game.discovered.size / LANDMARKS.length * 100}%`;
+    for (const item of landmarks) {
+        const row = document.createElement("div");
+        row.className = "landmark-row";
+        row.id = `landmark-${item.id}`;
 
-    $("distance-value").textContent =
-        game.distance >= 1000
-            ? `${(game.distance / 1000).toFixed(2)} km`
-            : `${Math.round(game.distance)} m`;
+        const dot = document.createElement("span");
+        dot.className = "landmark-dot";
 
-    $("stamina-fill").style.width =
-        `${game.stamina}%`;
+        const name = document.createElement("span");
+        name.textContent = item.name;
 
-    $("stamina-fill").style.background =
-        game.stamina < 25 ? "#dc806f" : "#b8d89b";
+        row.append(dot, name);
+        $("landmark-list").appendChild(row);
+    }
+
+    $("count").textContent = `0/${landmarks.length}`;
 }
 
-function showToast(title, text) {
-    clearTimeout(toastTimeout);
+function discover(item) {
+    if (discovered.has(item.id)) return;
 
-    $("toast-title").textContent = title;
-    $("toast-text").textContent = text;
+    discovered.add(item.id);
+
+    const row = $(`landmark-${item.id}`);
+    row.classList.add("discovered");
+    row.querySelector(".landmark-dot").textContent = "✓";
+
+    $("count").textContent =
+        `${discovered.size}/${landmarks.length}`;
+
+    $("progress").style.width =
+        `${discovered.size / landmarks.length * 100}%`;
+
+    clearTimeout(toastTimer);
+
+    if (discovered.size === landmarks.length) {
+        $("toast-title").textContent = "CAMPUS EXPLORER COMPLETE";
+        $("toast-name").textContent = "Go Dawgs! All 12 discovered!";
+    } else {
+        $("toast-title").textContent = "LANDMARK DISCOVERED";
+        $("toast-name").textContent = item.name;
+    }
 
     $("toast").classList.add("visible");
 
-    toastTimeout = setTimeout(() => {
+    toastTimer = setTimeout(() => {
         $("toast").classList.remove("visible");
-    }, 3200);
+    }, 3300);
 }
 
-function gameLoop(now) {
-    const dt = Math.min(
-        (now - lastFrame) / 1000,
-        0.05
-    );
+function updateLandmarks() {
+    let nearest = null;
+    let nearestDistance = Infinity;
 
-    lastFrame = now;
+    for (const item of landmarks) {
+        const distance = Math.hypot(
+            player.position.x - item.x,
+            player.position.z - item.z
+        );
 
-    if (game.mode === "playing") {
-        updateMovement(dt);
+        item.sprite.visible = distance < 185;
 
-        if (now - lastHUDUpdate > 180) {
-            checkLandmarks();
-            updateHUD();
+        item.sprite.material.opacity = clamp(
+            (185 - distance) / 35,
+            0, 1
+        );
 
-            minimap.panTo(game.position, {
-                animate: false
-            });
-
-            lastHUDUpdate = now;
+        if (distance < nearestDistance) {
+            nearestDistance = distance;
+            nearest = item;
         }
 
-        if (now - lastSave > 5000) {
-            saveProgress();
-            lastSave = now;
+        if (distance <= item.radius) {
+            discover(item);
         }
     }
 
-    requestAnimationFrame(gameLoop);
+    if (nearest && nearestDistance < nearest.radius + 25) {
+        $("location-name").textContent = nearest.name;
+        $("location-detail").textContent = nearest.description;
+    } else {
+        $("location-name").textContent = "University of Washington";
+        $("location-detail").textContent = "Explore the Seattle campus";
+    }
 }
 
-/* =========================================
-   INPUT HANDLING
-   ========================================= */
+createLandmarkList();
 
-const movementKeys = new Set([
-    "w", "a", "s", "d",
-    "arrowup", "arrowdown",
-    "arrowleft", "arrowright",
-    "shift"
+/* =========================================================
+   MINIMAP
+   ========================================================= */
+
+const mapCanvas = $("minimap");
+const mapCtx = mapCanvas.getContext("2d");
+const mapSize = mapCanvas.width;
+const mapWorldSize = 650;
+
+function mapX(x) {
+    return (x + 270) / mapWorldSize * mapSize;
+}
+
+function mapZ(z) {
+    return (z + 275) / mapWorldSize * mapSize;
+}
+
+function mapLength(value) {
+    return value / mapWorldSize * mapSize;
+}
+
+function drawMinimap() {
+    const ctx = mapCtx;
+
+    ctx.clearRect(0, 0, mapSize, mapSize);
+    ctx.fillStyle = "#78965e";
+    ctx.fillRect(0, 0, mapSize, mapSize);
+
+    // Water.
+    ctx.fillStyle = "#559cbd";
+    ctx.fillRect(mapX(360), 0, mapSize, mapSize);
+
+    // Paths.
+    ctx.lineCap = "round";
+    ctx.strokeStyle = "#c7c5b6";
+
+    for (const p of mapPaths) {
+        ctx.lineWidth = Math.max(1.5, mapLength(p.width));
+
+        ctx.beginPath();
+        ctx.moveTo(mapX(p.x1), mapZ(p.z1));
+        ctx.lineTo(mapX(p.x2), mapZ(p.z2));
+        ctx.stroke();
+    }
+
+    // Red Square.
+    ctx.fillStyle = "#a96454";
+    ctx.fillRect(
+        mapX(-38),
+        mapZ(-32),
+        mapLength(76),
+        mapLength(64)
+    );
+
+    // Trees.
+    for (const t of treePositions) {
+        ctx.fillStyle = t.blossom ? "#efb3cc" : "#426a3c";
+        ctx.beginPath();
+        ctx.arc(mapX(t.x), mapZ(t.z), t.blossom ? 3.2 : 2.4, 0, Math.PI * 2);
+        ctx.fill();
+    }
+
+    // Buildings.
+    for (const b of mapBuildings) {
+        ctx.fillStyle = b.color;
+
+        ctx.fillRect(
+            mapX(b.x - b.w / 2),
+            mapZ(b.z - b.d / 2),
+            mapLength(b.w),
+            mapLength(b.d)
+        );
+
+        ctx.strokeStyle = "#00000022";
+        ctx.lineWidth = 1;
+        ctx.strokeRect(
+            mapX(b.x - b.w / 2),
+            mapZ(b.z - b.d / 2),
+            mapLength(b.w),
+            mapLength(b.d)
+        );
+    }
+
+    // Stadium field.
+    ctx.fillStyle = "#4b9958";
+    ctx.fillRect(
+        mapX(220),
+        mapZ(156),
+        mapLength(48),
+        mapLength(92)
+    );
+
+    // Fountain.
+    ctx.fillStyle = "#65b9d2";
+    ctx.beginPath();
+    ctx.arc(mapX(0), mapZ(114), mapLength(19), 0, Math.PI * 2);
+    ctx.fill();
+
+    // Landmark markers.
+    for (const item of landmarks) {
+        const x = mapX(item.x);
+        const z = mapZ(item.z);
+
+        ctx.beginPath();
+        ctx.arc(x, z, 5.5, 0, Math.PI * 2);
+
+        ctx.fillStyle = discovered.has(item.id)
+            ? "#f4d788"
+            : "#e8e5f0";
+
+        ctx.fill();
+
+        ctx.strokeStyle = "#4b2e83";
+        ctx.lineWidth = 2.5;
+        ctx.stroke();
+
+        if (discovered.has(item.id)) {
+            ctx.strokeStyle = "#4b2e83";
+            ctx.lineWidth = 1.5;
+            ctx.beginPath();
+            ctx.moveTo(x - 2.5, z);
+            ctx.lineTo(x - 0.5, z + 2.5);
+            ctx.lineTo(x + 3, z - 2.5);
+            ctx.stroke();
+        }
+    }
+
+    // Player and camera direction.
+    const px = mapX(player.position.x);
+    const pz = mapZ(player.position.z);
+
+    ctx.save();
+    ctx.translate(px, pz);
+    ctx.rotate(-cameraYaw);
+
+    ctx.fillStyle = "rgba(255,255,255,0.16)";
+    ctx.beginPath();
+    ctx.moveTo(0, 0);
+    ctx.lineTo(-18, -34);
+    ctx.lineTo(18, -34);
+    ctx.closePath();
+    ctx.fill();
+
+    ctx.fillStyle = "#4b2e83";
+    ctx.strokeStyle = "#ffffff";
+    ctx.lineWidth = 2.5;
+
+    ctx.beginPath();
+    ctx.moveTo(0, -11);
+    ctx.lineTo(7, 8);
+    ctx.lineTo(0, 4);
+    ctx.lineTo(-7, 8);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.restore();
+
+    // North indicator.
+    ctx.fillStyle = "#ffffff";
+    ctx.font = "bold 19px Arial";
+    ctx.textAlign = "center";
+    ctx.fillText("N", 25, 24);
+
+    ctx.beginPath();
+    ctx.moveTo(25, 30);
+    ctx.lineTo(18, 44);
+    ctx.lineTo(32, 44);
+    ctx.closePath();
+    ctx.fill();
+}
+
+/* =========================================================
+   INPUT
+   ========================================================= */
+
+const gameKeys = new Set([
+    "KeyW", "KeyA", "KeyS", "KeyD",
+    "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight",
+    "Space", "ShiftLeft", "ShiftRight", "KeyR"
 ]);
 
 window.addEventListener("keydown", event => {
-    const key = event.key.toLowerCase();
-
-    if (
-        game.mode === "customizing" &&
-        key !== "escape"
-    ) {
-        return;
+    if (running && gameKeys.has(event.code)) {
+        event.preventDefault();
     }
 
-    if (
-        movementKeys.has(key) &&
-        game.mode === "playing"
-    ) {
-        event.preventDefault();
-        game.keys.add(key);
+    keys[event.code] = true;
+
+    if (event.code === "Space" && !event.repeat) {
+        jump();
     }
 
-    if (event.repeat) return;
+    if (event.code === "KeyR" && running && !event.repeat) {
+        resetPlayer();
+    }
 
-    if (key === "escape") {
-        event.preventDefault();
-
-        if (game.mode === "playing") {
+    if (event.code === "Escape" && !event.repeat) {
+        if (!$("customize").classList.contains("hidden")) {
+            $("customize").classList.add("hidden");
+        } else if (running) {
             pauseGame();
-        } else if (game.mode === "paused") {
-            resumeGame();
-        } else if (
-            game.mode === "journal" ||
-            game.mode === "landmark"
-        ) {
-            resumeGame();
-        } else if (game.mode === "customizing") {
-            saveCharacter();
+        } else {
+            startGame();
         }
-
-        return;
-    }
-
-    if (key === "e" && game.mode === "playing") {
-        interact();
-    }
-
-    if (key === "m") {
-        if (game.mode === "playing") {
-            showJournal();
-        } else if (game.mode === "journal") {
-            resumeGame();
-        }
-    }
-
-    if (key === "=" && game.mode === "playing") {
-        map.zoomIn();
-    }
-
-    if (key === "-" && game.mode === "playing") {
-        map.zoomOut();
-    }
-
-    if (key === "enter" && game.mode === "menu") {
-        startGame();
     }
 });
 
 window.addEventListener("keyup", event => {
-    game.keys.delete(event.key.toLowerCase());
+    keys[event.code] = false;
 });
 
-window.addEventListener("blur", () => {
-    game.keys.clear();
-});
-
-document.addEventListener("visibilitychange", () => {
-    if (document.hidden) {
-        game.keys.clear();
-        saveProgress();
-
-        if (game.mode === "playing") {
-            pauseGame();
-        }
-    }
-
-    lastFrame = performance.now();
-});
-
-document.querySelectorAll("[data-key]").forEach(button => {
-    const key = button.dataset.key;
-
-    function press(event) {
-        event.preventDefault();
-
-        if (game.mode !== "playing") return;
-
-        button.setPointerCapture(event.pointerId);
-        game.keys.add(key);
-        button.classList.add("pressed");
-    }
-
-    function release(event) {
-        event.preventDefault();
-
-        game.keys.delete(key);
-        button.classList.remove("pressed");
-    }
-
-    button.addEventListener("pointerdown", press);
-    button.addEventListener("pointerup", release);
-    button.addEventListener("pointercancel", release);
-    button.addEventListener("lostpointercapture", release);
-});
-
-$("play-button").onclick = startGame;
-$("customize-button").onclick = openCustomization;
-$("save-character-button").onclick = saveCharacter;
-$("randomize-button").onclick = randomizeCharacter;
-
-$("pause-button").onclick = pauseGame;
-$("resume-button").onclick = resumeGame;
-$("respawn-button").onclick = respawn;
-
-$("menu-button").onclick = () => {
-    saveProgress();
-    showMenu();
-};
-
-$("zoom-in").onclick = () => map.zoomIn();
-$("zoom-out").onclick = () => map.zoomOut();
-
-$("journal-button").onclick = showJournal;
-$("close-journal-button").onclick = resumeGame;
-
-$("interaction-prompt").onclick = interact;
-$("mobile-interact").onclick = interact;
-
-$("close-landmark-button").onclick = resumeGame;
-
-$("walk-landmark-button").onclick = () => {
-    const landmark = game.selectedLandmark;
-    resumeGame();
-
-    if (landmark) {
-        setDestination(landmark.position);
-    }
-};
-
-window.addEventListener("beforeunload", saveProgress);
-
-window.addEventListener("resize", () => {
-    if (!map) return;
-
-    map.invalidateSize();
-
-    if (game.mode === "playing") {
-        minimap.invalidateSize();
-
-        map.panTo(game.position, {
-            animate: false
-        });
-    }
-});
-
-/* =========================================
-   TITLE SCREEN DECORATION
-   ========================================= */
-
-function createPetals() {
-    const container = $("petals");
-
-    for (let i = 0; i < 22; i++) {
-        const petal = document.createElement("div");
-
-        petal.className = "petal";
-
-        petal.style.left =
-            `${Math.random() * 100}%`;
-
-        petal.style.animationDuration =
-            `${9 + Math.random() * 10}s`;
-
-        petal.style.animationDelay =
-            `${-Math.random() * 18}s`;
-
-        petal.style.opacity =
-            `${0.15 + Math.random() * 0.45}`;
-
-        petal.style.width =
-            `${7 + Math.random() * 9}px`;
-
-        container.appendChild(petal);
-    }
+function clearInput() {
+    for (const key in keys) keys[key] = false;
+    joystick.set(0, 0);
+    touchRun = false;
+    $("touch-run").classList.remove("active");
+    $("joystick-knob").style.transform = "";
 }
 
-/* =========================================
-   INITIALIZATION
-   ========================================= */
+window.addEventListener("blur", clearInput);
 
-async function initialize() {
-    if (typeof L === "undefined") {
-        $("loading-status").textContent =
-            "MAP LIBRARY FAILED TO LOAD. PLEASE REFRESH.";
+document.addEventListener("visibilitychange", () => {
+    if (document.hidden) clearInput();
+});
 
+let dragPointer = null;
+let lastX = 0;
+let lastY = 0;
+
+renderer.domElement.addEventListener("pointerdown", event => {
+    if (!running || dragPointer !== null) return;
+
+    if (event.pointerType === "mouse" && event.button !== 0) {
         return;
     }
 
-    $("loading-bar").style.width = "15%";
+    dragPointer = event.pointerId;
+    lastX = event.clientX;
+    lastY = event.clientY;
 
-    createPetals();
-    updateCharacterArt();
+    renderer.domElement.setPointerCapture(event.pointerId);
+});
 
-    $("loading-status").textContent =
-        "INITIALIZING CAMPUS MAP...";
+renderer.domElement.addEventListener("pointermove", event => {
+    if (!running || event.pointerId !== dragPointer) return;
 
-    const tiles = initializeMaps();
+    const dx = event.clientX - lastX;
+    const dy = event.clientY - lastY;
 
-    $("loading-bar").style.width = "45%";
+    cameraYaw -= dx * 0.005;
+    cameraPitch = clamp(cameraPitch + dy * 0.004, 0.08, 1.2);
 
-    await Promise.race([
-        new Promise(resolve => tiles.once("load", resolve)),
-        new Promise(resolve => setTimeout(resolve, 3500))
-    ]);
+    lastX = event.clientX;
+    lastY = event.clientY;
+});
 
-    $("loading-bar").style.width = "75%";
-
-    $("loading-status").textContent =
-        "PREPARING YOUR CHARACTER...";
-
-    renderCustomization();
-
-    await new Promise(resolve => setTimeout(resolve, 350));
-
-    $("loading-bar").style.width = "100%";
-
-    $("loading-status").textContent =
-        "WELCOME, HUSKY!";
-
-    await new Promise(resolve => setTimeout(resolve, 450));
-
-    showMenu();
-
-    requestAnimationFrame(gameLoop);
+function endDrag(event) {
+    if (event.pointerId === dragPointer) {
+        dragPointer = null;
+    }
 }
 
-initialize().catch(error => {
-    console.error(error);
+renderer.domElement.addEventListener("pointerup", endDrag);
+renderer.domElement.addEventListener("pointercancel", endDrag);
+renderer.domElement.addEventListener("lostpointercapture", endDrag);
 
-    $("loading-status").textContent =
-        "UNABLE TO LOAD CAMPUS. PLEASE REFRESH.";
+renderer.domElement.addEventListener("wheel", event => {
+    if (!running) return;
+
+    event.preventDefault();
+
+    cameraDistance = clamp(
+        cameraDistance + event.deltaY * 0.012,
+        4, 28
+    );
+}, { passive: false });
+
+renderer.domElement.addEventListener("contextmenu", event => {
+    event.preventDefault();
 });
+
+/* =========================================================
+   MOBILE JOYSTICK
+   ========================================================= */
+
+let joystickPointer = null;
+
+function updateJoystick(event) {
+    const rect = $("joystick").getBoundingClientRect();
+
+    const x = event.clientX - rect.left - rect.width / 2;
+    const y = event.clientY - rect.top - rect.height / 2;
+
+    const maxRadius = 42;
+    const length = Math.hypot(x, y);
+    const factor = length > maxRadius ? maxRadius / length : 1;
+
+    const dx = x * factor;
+    const dy = y * factor;
+
+    joystick.set(dx / maxRadius, dy / maxRadius);
+
+    $("joystick-knob").style.transform =
+        `translate(${dx}px, ${dy}px)`;
+}
+
+$("joystick").addEventListener("pointerdown", event => {
+    event.preventDefault();
+
+    joystickPointer = event.pointerId;
+
+    $("joystick").setPointerCapture(event.pointerId);
+    updateJoystick(event);
+});
+
+$("joystick").addEventListener("pointermove", event => {
+    if (event.pointerId === joystickPointer) {
+        updateJoystick(event);
+    }
+});
+
+function releaseJoystick(event) {
+    if (event.pointerId !== joystickPointer) return;
+
+    joystickPointer = null;
+    joystick.set(0, 0);
+    $("joystick-knob").style.transform = "";
+}
+
+$("joystick").addEventListener("pointerup", releaseJoystick);
+$("joystick").addEventListener("pointercancel", releaseJoystick);
+$("joystick").addEventListener("lostpointercapture", releaseJoystick);
+
+$("touch-jump").addEventListener("pointerdown", event => {
+    event.preventDefault();
+    jump();
+});
+
+$("touch-run").addEventListener("click", () => {
+    touchRun = !touchRun;
+    $("touch-run").classList.toggle("active", touchRun);
+});
+
+/* =========================================================
+   MENUS AND CUSTOMIZATION
+   ========================================================= */
+
+function startGame() {
+    if (!$("customize").classList.contains("hidden")) return;
+
+    running = true;
+
+    $("title-screen").classList.add("hidden");
+    $("hud").classList.remove("hidden");
+    $("mobile-controls").classList.add("active");
+
+    updateCamera(0, true);
+    updateLandmarks();
+}
+
+function pauseGame() {
+    running = false;
+    clearInput();
+    dragPointer = null;
+
+    $("title-screen").classList.remove("hidden");
+    $("hud").classList.add("hidden");
+    $("mobile-controls").classList.remove("active");
+    $("toast").classList.remove("visible");
+
+    $("start-button").textContent = "RESUME GAME";
+}
+
+$("start-button").addEventListener("click", startGame);
+$("menu-button").addEventListener("click", pauseGame);
+$("reset-button").addEventListener("click", resetPlayer);
+
+$("customize-button").addEventListener("click", () => {
+    $("customize").classList.remove("hidden");
+});
+
+$("customize-done").addEventListener("click", () => {
+    $("customize").classList.add("hidden");
+});
+
+function setupSwatches(containerId, targetMaterial) {
+    const buttons = $(containerId).querySelectorAll(".swatch");
+
+    buttons.forEach(button => {
+        button.addEventListener("click", () => {
+            buttons.forEach(b => b.classList.remove("selected"));
+            button.classList.add("selected");
+            targetMaterial.color.set(button.dataset.color);
+        });
+    });
+}
+
+setupSwatches("outfit-colors", outfitMat);
+setupSwatches("skin-colors", skinMat);
+
+$("toggle-landmarks").addEventListener("click", () => {
+    const collapsed = $("landmark-list").classList.toggle("hidden");
+    $("toggle-landmarks").textContent = collapsed ? "+" : "−";
+});
+
+if (matchMedia("(pointer: coarse)").matches) {
+    $("landmark-list").classList.add("hidden");
+    $("toggle-landmarks").textContent = "+";
+}
+
+/* =========================================================
+   ENVIRONMENT ANIMATION
+   ========================================================= */
+
+function updateEnvironment(dt) {
+    for (const fountain of fountains) {
+        const positions = fountain.geometry.attributes.position.array;
+
+        for (let i = 0; i < fountain.data.length; i++) {
+            const p = fountain.data[i];
+            const t = (elapsed * p.speed * 0.6 + p.phase) % 1;
+
+            const radius = p.spread * t;
+
+            positions[i * 3] =
+                Math.cos(p.angle) * radius;
+
+            positions[i * 3 + 1] =
+                0.65 + 4 * p.height * t * (1 - t);
+
+            positions[i * 3 + 2] =
+                Math.sin(p.angle) * radius;
+        }
+
+        fountain.geometry.attributes.position.needsUpdate = true;
+
+        fountain.ripples.forEach((ripple, i) => {
+            const t = (elapsed * 0.2 + i / 5) % 1;
+            ripple.scale.setScalar(1 + t * 17);
+            ripple.material.opacity = (1 - t) * 0.35;
+        });
+    }
+
+    for (const water of waterSurfaces) {
+        const positions = water.mesh.geometry.attributes.position.array;
+
+        for (let i = 0; i < positions.length; i += 3) {
+            const x = water.base[i];
+            const z = water.base[i + 2];
+
+            positions[i + 1] =
+                Math.sin(x * 0.045 + elapsed * 1.3) * 0.16 +
+                Math.cos(z * 0.06 + elapsed * 0.9) * 0.12;
+        }
+
+        water.mesh.geometry.attributes.position.needsUpdate = true;
+    }
+
+    for (const cloud of clouds) {
+        cloud.position.x += dt * 1.8;
+
+        if (cloud.position.x > 1300) {
+            cloud.position.x = -1300;
+        }
+    }
+
+    for (const p of petals) {
+        p.mesh.position.y -= p.speed * dt;
+
+        p.mesh.position.x =
+            p.x + Math.sin(elapsed * 0.7 + p.phase) * 2.3;
+
+        p.mesh.position.z =
+            p.z + Math.cos(elapsed * 0.5 + p.phase) * 1.7;
+
+        p.mesh.rotation.x += dt * 1.5;
+        p.mesh.rotation.z += dt * 0.8;
+
+        if (p.mesh.position.y < 0.1) {
+            p.mesh.position.y = range(5, 9);
+        }
+    }
+}
+
+/* =========================================================
+   OPTIMIZATION
+   Combine static meshes with identical geometry and material
+   into instanced meshes to reduce draw calls.
+   ========================================================= */
+
+function optimizeStaticMeshes() {
+    scene.updateMatrixWorld(true);
+
+    const batches = new Map();
+    const excluded = new Set([
+        playerShadow,
+        ...petals.map(p => p.mesh),
+        ...waterSurfaces.map(w => w.mesh),
+        ...fountains.flatMap(f => f.ripples)
+    ]);
+
+    function hasDynamicAncestor(object) {
+        let current = object;
+
+        while (current) {
+            if (
+                current === player ||
+                clouds.includes(current)
+            ) return true;
+
+            current = current.parent;
+        }
+
+        return false;
+    }
+
+    scene.traverse(object => {
+        if (!object.isMesh) return;
+        if (excluded.has(object)) return;
+        if (hasDynamicAncestor(object)) return;
+        if (Array.isArray(object.material)) return;
+        if (object.material.transparent) return;
+
+        const key = [
+            object.geometry.uuid,
+            object.material.uuid,
+            object.castShadow,
+            object.receiveShadow
+        ].join(":");
+
+        if (!batches.has(key)) {
+            batches.set(key, []);
+        }
+
+        batches.get(key).push(object);
+    });
+
+    for (const objects of batches.values()) {
+        if (objects.length < 5) continue;
+
+        const first = objects[0];
+
+        const instanced = new THREE.InstancedMesh(
+            first.geometry,
+            first.material,
+            objects.length
+        );
+
+        instanced.castShadow = first.castShadow;
+        instanced.receiveShadow = first.receiveShadow;
+
+        for (let i = 0; i < objects.length; i++) {
+            instanced.setMatrixAt(i, objects[i].matrixWorld);
+        }
+
+        instanced.instanceMatrix.needsUpdate = true;
+        instanced.computeBoundingSphere();
+
+        scene.add(instanced);
+
+        for (const object of objects) {
+            object.removeFromParent();
+        }
+    }
+}
+
+optimizeStaticMeshes();
+
+/* =========================================================
+   RESIZE AND MAIN LOOP
+   ========================================================= */
+
+window.addEventListener("resize", () => {
+    camera.aspect = innerWidth / innerHeight;
+    camera.updateProjectionMatrix();
+
+    renderer.setSize(innerWidth, innerHeight);
+    renderer.setPixelRatio(Math.min(devicePixelRatio, 1.75));
+});
+
+let minimapTimer = 0;
+let discoveryTimer = 0;
+let shadowTimer = 0;
+
+function animate() {
+    requestAnimationFrame(animate);
+
+    const dt = Math.min(clock.getDelta(), 0.05);
+    elapsed += dt;
+
+    updateEnvironment(dt);
+
+    if (running) {
+        updatePlayer(dt);
+        updateCamera(dt);
+
+        minimapTimer += dt;
+        discoveryTimer += dt;
+        shadowTimer += dt;
+
+        if (minimapTimer > 0.06) {
+            drawMinimap();
+            minimapTimer = 0;
+        }
+
+        if (discoveryTimer > 0.15) {
+            updateLandmarks();
+            discoveryTimer = 0;
+        }
+
+        if (shadowTimer > 0.2) {
+            sunlight.target.position.set(
+                player.position.x,
+                0,
+                player.position.z
+            );
+
+            sunlight.position.set(
+                player.position.x - 180,
+                240,
+                player.position.z - 110
+            );
+
+            sunlight.target.updateMatrixWorld();
+            shadowTimer = 0;
+        }
+    } else {
+        // Cinematic campus view behind the title screen.
+        const angle = elapsed * 0.035;
+
+        camera.position.set(
+            Math.sin(angle) * 100 - 15,
+            48 + Math.sin(elapsed * 0.1) * 5,
+            Math.cos(angle) * 100 + 10
+        );
+
+        camera.lookAt(15, 9, -5);
+    }
+
+    renderer.render(scene, camera);
+}
+
+/* =========================================================
+   INITIALIZATION
+   ========================================================= */
+
+// The campus is generated entirely from procedural geometry.
+// Its building positions and architecture are stylized rather
+// than exact geographic or architectural reproductions.
+//
+// Runtime browser testing is still recommended before deployment.
+// Three.js is the only external dependency.
+
+$("loading-bar").style.width = "100%";
+
+resetPlayer();
+updateCamera(0, true);
+drawMinimap();
+
+renderer.render(scene, camera);
+
+setTimeout(() => {
+    $("loading").classList.add("hidden");
+    $("title-screen").classList.remove("hidden");
+}, 400);
+
+animate();
 
 </script>
 
