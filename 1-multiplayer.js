@@ -1,0 +1,428 @@
+// UW Simulator: shared lobbies with live chat.
+// Peer-to-peer (WebRTC) via PeerJS. The free public PeerJS matchmaking server only introduces
+// players; game and chat data go browser to browser. Nobody runs a game server of their own.
+const PEERJS_URL = "https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js";
+const SEND_HZ = 10;
+const MAX_PEERS = 7; // mesh of 8 players total keeps WebRTC load sane
+
+function waitFor(fn) {
+    return new Promise(resolve => {
+        const t = setInterval(() => {
+            const v = fn();
+            if (v) { clearInterval(t); resolve(v); }
+        }, 100);
+    });
+}
+
+const U = await waitFor(() => window.__uw && window.__uw.player && window.__uw.scene && window.__uw);
+const { THREE, scene, player, camera } = U;
+const $ = id => document.getElementById(id);
+const localChar = player.children.find(c => c.isGroup);
+const torsoMesh = localChar.children.find(c => c.isMesh);
+const outfitMat = torsoMesh.material;
+
+/* ------------------------------ UI ------------------------------ */
+const css = document.createElement("style");
+css.textContent = `
+#mp-btn{position:fixed;top:272px;right:20px;z-index:40;padding:8px 14px;border-radius:999px;border:1px solid rgba(255,255,255,.25);background:rgba(30,20,60,.72);color:#fff;font:600 13px system-ui,sans-serif;cursor:pointer;backdrop-filter:blur(8px);display:none}
+#mp-btn.show{display:block}
+#mp-btn .dot{display:inline-block;width:8px;height:8px;border-radius:50%;background:#888;margin-right:7px}
+#mp-btn.on .dot{background:#5be37d}
+#mp-modal{position:fixed;inset:0;z-index:60;display:none;align-items:center;justify-content:center;background:rgba(10,6,25,.6);font-family:system-ui,sans-serif}
+#mp-modal.show{display:flex}
+#mp-card{width:min(380px,90vw);background:#1f1638;color:#fff;border:1px solid rgba(255,255,255,.18);border-radius:16px;padding:20px}
+#mp-card h3{margin:0 0 12px;font-size:18px}
+#mp-card label{display:block;font-size:12px;opacity:.75;margin:10px 0 4px}
+#mp-card input{width:100%;box-sizing:border-box;padding:9px 10px;border-radius:8px;border:1px solid rgba(255,255,255,.25);background:rgba(255,255,255,.08);color:#fff;font:15px system-ui}
+#mp-card .row{display:flex;gap:8px;margin-top:14px;flex-wrap:wrap}
+#mp-card button{flex:1;padding:10px;border-radius:10px;border:0;background:#4b2e83;color:#fff;font:600 14px system-ui;cursor:pointer}
+#mp-card button.alt{background:rgba(255,255,255,.12)}
+#mp-status{font-size:12px;margin-top:12px;opacity:.85;min-height:16px}
+#mp-chat{position:fixed;left:14px;bottom:14px;width:min(320px,70vw);z-index:35;display:none;font:13px system-ui,sans-serif;color:#fff}
+#mp-chat.show{display:block}
+#mp-log{max-height:170px;overflow:hidden;display:flex;flex-direction:column;justify-content:flex-end;gap:3px;margin-bottom:6px;pointer-events:none}
+#mp-log div{background:rgba(20,12,40,.65);padding:4px 8px;border-radius:8px;line-height:1.3;word-break:break-word;transition:opacity 1s}
+#mp-log div.old{opacity:0}
+#mp-log b{color:#e8d3a2}
+#mp-log div.sys{opacity:.8;font-style:italic}
+#mp-input{width:100%;box-sizing:border-box;padding:8px 10px;border-radius:10px;border:1px solid rgba(255,255,255,.25);background:rgba(20,12,40,.8);color:#fff;font:14px system-ui}
+@media (pointer:coarse){#mp-chat{bottom:auto;top:60px}}
+`;
+document.head.appendChild(css);
+
+const btn = document.createElement("button");
+btn.id = "mp-btn";
+btn.innerHTML = '<span class="dot"></span><span id="mp-btn-text">Multiplayer</span>';
+document.body.appendChild(btn);
+
+const modal = document.createElement("div");
+modal.id = "mp-modal";
+modal.innerHTML = `<div id="mp-card">
+<h3>Multiplayer lobby</h3>
+<label>Your name</label><input id="mp-name" maxlength="16" placeholder="Husky" autocomplete="off">
+<label>Lobby code (share it so friends join the same lobby)</label><input id="mp-code" maxlength="24" placeholder="e.g. quad42" autocomplete="off">
+<div class="row"><button id="mp-join">Join lobby</button><button id="mp-public" class="alt">Public lobby</button></div>
+<div class="row"><button id="mp-copy" class="alt">Copy invite link</button><button id="mp-leave" class="alt">Leave</button><button id="mp-close" class="alt">Close</button></div>
+<div id="mp-status"></div></div>`;
+document.body.appendChild(modal);
+
+const chat = document.createElement("div");
+chat.id = "mp-chat";
+chat.innerHTML = '<div id="mp-log"></div><input id="mp-input" maxlength="200" placeholder="Press Enter to chat" autocomplete="off">';
+document.body.appendChild(chat);
+const logEl = $("mp-log"), inputEl = $("mp-input");
+
+for (const el of [modal, inputEl, $("mp-name"), $("mp-code")]) {
+    // Keep typing away from the game's key handlers.
+    el.addEventListener("keydown", e => e.stopPropagation());
+    el.addEventListener("keyup", e => e.stopPropagation());
+}
+
+const clean = (s, n) => String(s || "").replace(/[^\w \-.]/g, "").trim().slice(0, n);
+const gameRunning = () => !$("hud").classList.contains("hidden");
+$("mp-name").value = clean(localStorage.getItem("uw-name"), 16) || "Husky" + Math.floor(Math.random() * 90 + 10);
+
+function setStatus(t) { $("mp-status").textContent = t; }
+function sys(text) { addLine(null, text); }
+function addLine(name, text) {
+    const d = document.createElement("div");
+    if (name === null) { d.className = "sys"; d.textContent = text; }
+    else { const b = document.createElement("b"); b.textContent = name + ": "; d.append(b, document.createTextNode(text)); }
+    logEl.appendChild(d);
+    while (logEl.children.length > 8) logEl.removeChild(logEl.firstChild);
+    setTimeout(() => d.classList.add("old"), 12000);
+    setTimeout(() => d.remove(), 13500);
+}
+
+/* ------------------------- remote players ------------------------- */
+const remotes = new Map();
+const remoteRoot = new THREE.Group();
+scene.add(remoteRoot);
+
+function nameSprite(name) {
+    const c = document.createElement("canvas");
+    c.width = 256; c.height = 64;
+    const g = c.getContext("2d");
+    g.font = "bold 30px system-ui, sans-serif";
+    g.textAlign = "center"; g.textBaseline = "middle";
+    g.fillStyle = "rgba(20,12,40,.7)";
+    const w = Math.min(250, g.measureText(name).width + 28);
+    g.beginPath(); g.roundRect((256 - w) / 2, 8, w, 48, 20); g.fill();
+    g.fillStyle = "#fff"; g.fillText(name, 128, 33);
+    const tex = new THREE.CanvasTexture(c);
+    const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, depthTest: false, transparent: true }));
+    s.scale.set(2.4, 0.6, 1); s.renderOrder = 10;
+    return s;
+}
+
+function makeRemote(id, name) {
+    const root = new THREE.Group();
+    root.scale.setScalar(player.scale.x);
+    const ch = localChar.clone(true);
+    ch.rotation.set(0, 0, 0);
+    ch.position.set(0, 0, 0);
+    const mat = outfitMat.clone();
+    ch.traverse(o => {
+        if (o.isMesh) { if (o.material === outfitMat) o.material = mat; o.castShadow = true; }
+    });
+    const arms = [], legs = [];
+    for (const c of ch.children) if (c.isGroup) (c.position.y > 1.5 ? arms : legs).push(c);
+    root.add(ch);
+    const tag = nameSprite(name);
+    tag.position.set(0, 3.4, 0);
+    root.add(tag);
+    remoteRoot.add(root);
+    const r = { id, name, root, ch, mat, arms, legs, tag, tx: 0, ty: 0, tz: 0, tr: 0, t: 0, first: true, last: performance.now() };
+    remotes.set(id, r);
+    return r;
+}
+
+function applyState(id, s) {
+    if (!s || typeof s.x !== "number") return;
+    let r = remotes.get(id);
+    const name = clean(s.n, 16) || "Player";
+    if (!r) r = makeRemote(id, name);
+    else if (r.name !== name) {
+        r.root.remove(r.tag); r.tag.material.map.dispose(); r.tag.material.dispose();
+        r.name = name; r.tag = nameSprite(name); r.tag.position.set(0, 3.4, 0); r.root.add(r.tag);
+    }
+    if (/^#?[0-9a-f]{6}$/i.test(s.c || "")) r.mat.color.set("#" + String(s.c).replace("#", ""));
+    r.tx = s.x; r.ty = s.y; r.tz = s.z; r.tr = s.r || 0; r.last = performance.now();
+    if (r.first) { r.root.position.set(s.x, s.y, s.z); r.first = false; }
+}
+
+function dropRemote(id) {
+    const r = remotes.get(id);
+    if (!r) return;
+    remoteRoot.remove(r.root);
+    r.tag.material.map.dispose();
+    remotes.delete(id);
+    updateCount();
+}
+
+function angDiff(a, b) { return Math.atan2(Math.sin(b - a), Math.cos(b - a)); }
+
+function updateRemotes(dt) {
+    for (const r of remotes.values()) {
+        const p = r.root.position;
+        const px = p.x, pz = p.z;
+        const k = 1 - Math.exp(-dt * 12);
+        p.x += (r.tx - p.x) * k; p.y += (r.ty - p.y) * k; p.z += (r.tz - p.z) * k;
+        r.ch.rotation.y += angDiff(r.ch.rotation.y, r.tr) * k;
+        const speed = Math.hypot(p.x - px, p.z - pz) / Math.max(dt, 0.001);
+        const moving = speed > 0.6;
+        r.t += dt * Math.min(speed, 9) * 1.4;
+        const sw = moving ? Math.sin(r.t) * 0.7 : 0;
+        if (r.legs[0]) { r.legs[0].rotation.x = sw; r.legs[1].rotation.x = -sw; }
+        if (r.arms[0]) { r.arms[0].rotation.x = -sw * 0.8; r.arms[1].rotation.x = sw * 0.8; }
+    }
+}
+
+/* ----------------------------- network ----------------------------- */
+// Star topology over PeerJS (WebRTC). The first player in a lobby code becomes the host and
+// relays for everyone else. If the host leaves, the others re-form the lobby automatically.
+let role = null, hostPeer = null, selfPeer = null, hostConn = null, lobby = "", joining = false, gen = 0;
+const conns = new Map(); // host only: peerId -> connection
+const lastStates = new Map(); // host only: peerId -> last state
+let lastSend = 0;
+
+function loadPeerJS() {
+    if (window.Peer) return Promise.resolve();
+    return new Promise((res, rej) => {
+        const s = document.createElement("script");
+        s.src = PEERJS_URL; s.onload = res; s.onerror = () => rej(new Error("PeerJS failed to load"));
+        document.head.appendChild(s);
+    });
+}
+
+function me() {
+    const p = player.position;
+    return { t: "s", x: +p.x.toFixed(2), y: +p.y.toFixed(2), z: +p.z.toFixed(2), r: +localChar.rotation.y.toFixed(2), n: clean($("mp-name").value, 16) || "Husky", c: outfitMat.color.getHexString() };
+}
+
+const connected = () => role === "host" || (role === "client" && hostConn && hostConn.open);
+
+function updateCount() {
+    const on = !!role && connected();
+    $("mp-btn-text").textContent = on ? `Lobby ${lobby} \u00b7 ${remotes.size + 1} online` : (role ? "Connecting..." : "Multiplayer");
+    btn.classList.toggle("on", on);
+}
+
+function broadcast(msg, exceptId) {
+    for (const [id, c] of conns) if (id !== exceptId && c.open) c.send(msg);
+}
+
+function handle(msg, fromId) {
+    // fromId is set by the host for client messages; clients trust the id in relayed messages.
+    if (!msg || typeof msg !== "object") return;
+    const id = role === "host" ? fromId : String(msg.id || "");
+    if (!id || id === selfPeer) return;
+    if (msg.t === "s") {
+        const known = remotes.has(id);
+        applyState(id, msg);
+        if (!known) sys((remotes.get(id)?.name || "A player") + " joined");
+        if (role === "host") {
+            lastStates.set(id, msg);
+            broadcast({ ...msg, id }, id);
+        }
+        updateCount();
+    } else if (msg.t === "c") {
+        const r = remotes.get(id);
+        const text = String(msg.m || "").slice(0, 200);
+        addLine(r ? r.name : clean(msg.n, 16) || "Player", text);
+        if (role === "host") broadcast({ t: "c", id, n: r ? r.name : "Player", m: text }, id);
+    } else if (msg.t === "l") {
+        const r = remotes.get(id);
+        if (r) sys(r.name + " left");
+        dropRemote(id);
+    } else if (msg.t === "full") {
+        setStatus("This lobby is full (8 players max).");
+        leave(true);
+    }
+}
+
+function setupHost(peer, myGen) {
+    role = "host";
+    peer.on("connection", c => {
+        if (myGen !== gen) return c.close();
+        c.on("open", () => {
+            if (conns.size >= MAX_PEERS) { c.send({ t: "full" }); setTimeout(() => c.close(), 200); return; }
+            conns.set(c.peer, c);
+            c.send({ ...me(), id: "host" });
+            for (const [id, st] of lastStates) c.send({ ...st, id });
+        });
+        c.on("data", d => handle(d, c.peer));
+        const gone = () => {
+            if (!conns.delete(c.peer)) return;
+            lastStates.delete(c.peer);
+            handle({ t: "l" }, c.peer);
+            broadcast({ t: "l", id: c.peer });
+        };
+        c.on("close", gone);
+        c.on("error", gone);
+    });
+    setStatus(`In lobby "${lobby}" (you are the host). Share the invite link.`);
+    sys(`Joined lobby ${lobby}`);
+    updateCount();
+}
+
+function setupClient(peer, myGen) {
+    role = "client";
+    const c = peer.connect(hostPeer, { reliable: true, serialization: "json" });
+    hostConn = c;
+    let opened = false;
+    c.on("open", () => {
+        opened = true;
+        setStatus(`In lobby "${lobby}". Share the invite link.`);
+        sys(`Joined lobby ${lobby}`);
+        c.send(me());
+        updateCount();
+    });
+    c.on("data", d => handle(d));
+    c.on("close", () => {
+        if (myGen !== gen) return;
+        for (const id of [...remotes.keys()]) dropRemote(id);
+        sys("Host left, reconnecting...");
+        const code = lobby;
+        teardown();
+        setTimeout(() => { if (myGen === gen) join(code, true); }, 500 + Math.random() * 1500);
+    });
+    // If the host never answers, try to take over the lobby ourselves.
+    setTimeout(() => {
+        if (!opened && myGen === gen) {
+            const code = lobby; teardown();
+            join(code, true);
+        }
+    }, 9000);
+}
+
+function teardown() {
+    gen++;
+    try { hostConn && hostConn.close(); } catch (e) {}
+    for (const c of conns.values()) try { c.close(); } catch (e) {}
+    conns.clear(); lastStates.clear();
+    try { selfPeer && peerObj && peerObj.destroy(); } catch (e) {}
+    peerObj = null; selfPeer = null; hostConn = null; role = null;
+}
+let peerObj = null;
+
+async function join(code, quiet) {
+    code = clean(code, 24).replace(/ /g, "-").toLowerCase();
+    if (!code) { setStatus("Enter a lobby code first."); return; }
+    if (joining) return;
+    if (role) { teardown(); for (const id of [...remotes.keys()]) dropRemote(id); }
+    joining = true;
+    const myGen = ++gen;
+    if (!quiet) setStatus("Connecting...");
+    try {
+        await loadPeerJS();
+        lobby = code;
+        hostPeer = "uwsim-soham360-" + code;
+        const peer = new window.Peer(hostPeer, { debug: 0 });
+        peerObj = peer;
+        let settled = false;
+        peer.on("open", id => { if (myGen !== gen) return; settled = true; selfPeer = id; setupHost(peer, myGen); });
+        peer.on("error", err => {
+            if (myGen !== gen) return;
+            if (err.type === "unavailable-id" && !settled) {
+                // Someone already hosts this lobby: join as a client.
+                peer.destroy();
+                const cp = new window.Peer({ debug: 0 });
+                peerObj = cp;
+                cp.on("open", id => { if (myGen !== gen) return; selfPeer = id; setupClient(cp, myGen); });
+                cp.on("error", e2 => {
+                    if (myGen !== gen) return;
+                    if (e2.type === "peer-unavailable") { const c2 = lobby; teardown(); join(c2, true); }
+                    else if (e2.type !== "network") setStatus("Connection problem: " + e2.type);
+                });
+            } else if (err.type === "peer-unavailable") {
+                const c2 = lobby; teardown(); join(c2, true);
+            } else if (!settled) {
+                setStatus("Could not reach the matchmaking server. Try again in a moment.");
+                teardown(); updateCount();
+            }
+        });
+        localStorage.setItem("uw-name", clean($("mp-name").value, 16));
+        history.replaceState(null, "", "#lobby=" + code);
+    } catch (e) {
+        console.warn("multiplayer join failed", e);
+        teardown();
+        setStatus("Could not connect. Check your connection and try again.");
+    }
+    joining = false;
+    updateCount();
+}
+
+async function leave(silent) {
+    if (!role && !peerObj) return;
+    if (connected()) { if (role === "host") broadcast({ t: "l", id: "host" }); }
+    teardown();
+    for (const id of [...remotes.keys()]) dropRemote(id);
+    if (!silent) { sys("Left the lobby"); setStatus("Left the lobby."); }
+    history.replaceState(null, "", location.pathname + location.search);
+    updateCount();
+}
+
+function say() {
+    const t = inputEl.value.trim().slice(0, 200);
+    inputEl.value = "";
+    if (!t || !connected()) return;
+    const n = clean($("mp-name").value, 16) || "Me";
+    if (role === "host") broadcast({ t: "c", id: "host", n, m: t });
+    else hostConn.send({ t: "c", n, m: t });
+    addLine(n, t);
+}
+
+/* ------------------------------ wiring ------------------------------ */
+btn.addEventListener("click", () => { modal.classList.add("show"); $("mp-code").value = lobby; });
+$("mp-close").addEventListener("click", () => modal.classList.remove("show"));
+$("mp-join").addEventListener("click", () => join($("mp-code").value));
+$("mp-public").addEventListener("click", () => { $("mp-code").value = "public"; join("public"); });
+$("mp-leave").addEventListener("click", () => leave(false));
+$("mp-copy").addEventListener("click", async () => {
+    if (!lobby) { setStatus("Join a lobby first."); return; }
+    const url = location.origin + location.pathname + "#lobby=" + lobby;
+    try { await navigator.clipboard.writeText(url); setStatus("Invite link copied."); }
+    catch (e) { setStatus(url); }
+});
+inputEl.addEventListener("keydown", e => {
+    if (e.code === "Enter") { say(); inputEl.blur(); }
+    else if (e.code === "Escape") { inputEl.value = ""; inputEl.blur(); }
+});
+window.addEventListener("keydown", e => {
+    if (e.code === "Enter" && connected() && gameRunning() && document.activeElement !== inputEl && !modal.classList.contains("show")) {
+        e.preventDefault();
+        inputEl.focus();
+    }
+});
+window.addEventListener("beforeunload", () => { try { teardown(); } catch (e) {} });
+
+// Tap the chat box on phones to type.
+let last = performance.now();
+function tick() {
+    requestAnimationFrame(tick);
+    const now = performance.now();
+    const dt = Math.min((now - last) / 1000, 0.1);
+    last = now;
+    const run = gameRunning();
+    btn.classList.toggle("show", true);
+    btn.style.display = run || !$("title-screen").classList.contains("hidden") ? "block" : "none";
+    chat.classList.toggle("show", !!role && run);
+    if (connected()) {
+        remoteRoot.visible = true;
+        updateRemotes(dt);
+        // Drop players who went silent for 15 seconds.
+        for (const r of [...remotes.values()]) if (now - r.last > 30000) dropRemote(r.id);
+    }
+}
+tick();
+// Timer based so a backgrounded tab keeps sending (about once a second while hidden).
+setInterval(() => {
+    if (!connected()) return;
+    if (role === "host") broadcast({ ...me(), id: "host" });
+    else if (hostConn && hostConn.open) hostConn.send(me());
+}, 1000 / SEND_HZ);
+
+const m = /#lobby=([\w-]{1,24})/.exec(location.hash);
+if (m) { $("mp-code").value = m[1]; join(m[1]); }
+window.__mp = { join, leave, remotes, say, get role() { return role; } };
