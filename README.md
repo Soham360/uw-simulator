@@ -4,7 +4,7 @@ A 3D, explorable University of Washington (Seattle) campus. Walk a 3D character 
 
 **Play it:** https://soham360.github.io/uw-simulator/
 
-Canada geese graze on the Quad lawns and fly off if you get close (they glide back in after a while).
+Canada geese graze on the Quad lawns, honk softly when startled, and fly off if you get close (they glide back in after a while). Honks get quieter with distance and play after you press Start, so they follow browser audio rules.
 
 Controls: WASD to move, Shift to run, Space to jump, drag to look around, scroll to zoom. On mobile, use the joystick.
 
