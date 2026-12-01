@@ -26,7 +26,22 @@ Controls: WASD to move, Shift to run, Space to jump, drag to look around, scroll
 
 The model is an approximate exterior study, not an official or surveyed one. Heights and fine details are approximate.
 
-## Screenshots
+## Campus art and reference checks
+
+The [full campus model](https://uw.arch.songming.org/) and its [aerial, Suzzallo and Kane Hall reference views](https://github.com/sd800/uw-3d-arch/tree/main/docs/previews) show a stronger distinction between brick, stone, glazing, woodland and paving than the compressed game asset. The [official UW 3D campus map](https://map.uw.edu/) and [UW campus highlights](https://www.washington.edu/visit/campus-highlights-guide/) provide independent context for how those spaces connect.
+
+| Area | In the simulator |
+| --- | --- |
+| Red Square and Suzzallo | The mapped plaza outline and monument islands define a continuous brick surface. The library has a distinct entry flight and tracery across all thirteen Reading Room windows. |
+| The Quad | The mapped Yoshino locations drive 29 individually branched, faceted trees around the campus paths. |
+| Rainier Vista | Drumheller's basin has segmented coping, concentric ripples, a central plume and arcing jets. |
+| Husky Stadium | Turf, yard lines, hash marks and end zones follow the mapped playing-field center and orientation. |
+| Campus edges | Simplified U District building footprints and terrain provide context beyond the walkable boundaries. |
+| Minimap | Roads, paths, courts, plaza and water are drawn from the live scene geometry. Building silhouettes come from the collision data. |
+
+Additional geographic sources are the [UW Facilities public GIS inventory](https://facilities.uw.edu/catalog/gis-maps) for Quad trees, [OpenStreetMap contributors](https://www.openstreetmap.org/copyright) for the [Red Square boundary](https://www.openstreetmap.org/relation/7779519), [stadium field](https://www.openstreetmap.org/way/235758229) and neighborhood outlines, and [USGS 3DEP](https://www.usgs.gov/3d-elevation-program) for background terrain. The neighborhood footprints and elevation raster were obtained through the source model's published geographic inputs. Building heights outside campus and small architectural details are approximate.
+
+## Screenshots from earlier versions
 
 ![Red Square brick, ground level](shots/3-09-red-square-brick.jpg)
 ![Geese in the Quad](shots/4-10-quad-geese.jpg)
