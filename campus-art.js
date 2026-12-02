@@ -97,6 +97,11 @@ export function applySurfaceFinish(material, name, depthBias = 0) {
                 float lod = 1.0 - smoothstep(0.15, 0.65, max(fwidth(p.x), fwidth(p.y)));
                 float mortar = smoothstep(0.43, 0.5, max(edge.x, edge.y)) * lod;
                 float shade = 0.90 + 0.20 * terrainHash(floor(p));
+                // The three Red Square ventilation towers use a lighter brown brick.
+                if (campusPosition.x > -46.0 && campusPosition.x < -34.5 &&
+                    campusPosition.z > -51.5 && campusPosition.z < -41.5) {
+                    diffuseColor.rgb = vec3(0.345, 0.215, 0.142);
+                }
                 diffuseColor.rgb *= mix(1.0, shade, lod);
                 diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * 1.4, mortar * 0.47);
             `,
@@ -363,7 +368,7 @@ const mapColors = {
     Grass: "#789565", ShoreGrass: "#6e8863", Wetland: "#647d65", ShoreSand: "#b2a082",
     Paving: "#ccc1aa", Track: "#a97d68", Court: "#a09683", Tile: "#c5a08c",
     BrickPath: "#ba8d76", BrickWarm: "#af7863", BrickPale: "#be907b",
-    BrickBand: "#a5705e", BrickPatch: "#af7863", QuadPath: "#ba8d76",
+    BrickBand: "#a5705e", BrickPatch: "#ac8d81", QuadPath: "#ba8d76",
     StoneEdge: "#d1c6af", StoneJoint: "#d8cbb4", Seam: "#d8b5a0"
 };
 

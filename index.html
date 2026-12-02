@@ -831,6 +831,7 @@ const maxPixelRatio = () => Math.min(devicePixelRatio, mobileGraphics ? 1.25 : 1
 let renderScale = 1;
 renderer.setPixelRatio(maxPixelRatio());
 renderer.setSize(innerWidth, innerHeight);
+renderer.localClippingEnabled = true;
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.autoUpdate = false;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
@@ -902,6 +903,18 @@ function cellAt(x, z) {
     if (cx < 0 || cz < 0 || cx >= GRID.w || cz >= GRID.h) return -1;
     return cz * GRID.w + cx;
 }
+// The height raster picked up the ventilation towers instead of the brick plaza.
+for (let x = -45; x <= -36; x++) {
+    const north = GRID.hi[cellAt(x, -52)];
+    const south = GRID.hi[cellAt(x, -43)];
+    for (let z = -51; z < -43; z++) {
+        const cell = cellAt(x, z);
+        if (GRID.hi[cell] <= 500) continue;
+        GRID.roof[cell] = Math.round(GRID.hi[cell] / 10 - 49);
+        GRID.flags[cell] |= 1;
+        GRID.hi[cell] = Math.round(THREE.MathUtils.lerp(north, south, (z + 52) / 9));
+    }
+}
 function Hb(x, z) {
     const fx = Math.min(GRID.w - 1.001, Math.max(0, x - GRID.x0 - 0.5));
     const fz = Math.min(GRID.h - 1.001, Math.max(0, z - GRID.z0 - 0.5));
@@ -947,37 +960,76 @@ function westStairH(x, z, h, useTreads = true) {
 }
 function H(x, z) {
     let h = Hb(x, z);
-    if (KANE_STAIRS.on) h = kaneStairH(x, z, h);
+    h = kaneStairH(x, z, h);
     if (WST.on) h = westStairH(x, z, h);
     return libraryStairHeight(x, z, h);
 }
-// Stairs in Red Square: KANE_STAIRS is the flight left of the Broken Obelisk along Kane's front; KANE_EXT is its
-// extension from the 3 pillars west to Odegaard's southeast corner (ends at OSM steps way 1106705319). Both are
-// straight flights of 7 steps, 6 in each, rising from the south (lower) edge. u runs west along the flight, s across it.
-const KANE_STAIRS = { on: false, ox: 15.5, oz: -32.7, dx: 0.979, dz: 0.204, L: 47, w: 4.4, n: 7, seg: 1.5 };
-const KANE_EXT = { on: false, ox: -45.6, oz: -45.4, dx: 0.979, dz: 0.204, L: 7.7, w: 4.4, n: 7, seg: 1.5 };
-function stairPt(S, u, s) { return [S.ox - u * S.dx - s * S.dz, S.oz - u * S.dz + s * S.dx]; }
-function stairEnds(S, u) {
-    const uc = Math.floor(u / S.seg) * S.seg + S.seg / 2;
-    const pn = stairPt(S, uc, -S.w / 2), ps = stairPt(S, uc, S.w / 2);
-    return [Math.min(Hb(pn[0], pn[1]), 49.2), Math.min(Hb(ps[0], ps[1]), 49.2)]; // capped: the pillar meshes spike the height grid
+// Seven shallow treads climb from the plaza to Kane's brick apron.
+const KANE_STAIRS = { ox: 15.5, oz: -32.7, L: 52.5, lowEast: 48.54, lowWest: 48.39 };
+const KANE_EXT = { ox: -45.6, oz: -45.4, L: 7.7, lowEast: 48.48, lowWest: 48.52 };
+const KANE_ANGLE = Math.atan2(0.204, 0.979);
+const KANE_DX = Math.cos(KANE_ANGLE), KANE_DZ = Math.sin(KANE_ANGLE);
+const KANE_TREADS = 7, KANE_WIDTH = 4.4, KANE_RISE = 0.105;
+
+const KANE_FACADE_ANGLE = Math.atan(0.509);
+const KANE_PIER_X = [-27.2, -23, -18.8, -14.6, -10.4, -6.2, -2, 2.2, 6.4, 10.4];
+const kaneFront = x => -56.85 + 0.509 * x;
+const kaneFacadeOrigin = new THREE.Vector3(KANE_PIER_X[0], 0, kaneFront(KANE_PIER_X[0]));
+const kaneAlong = new THREE.Vector3(Math.cos(KANE_FACADE_ANGLE), 0, Math.sin(KANE_FACADE_ANGLE));
+const kaneOut = new THREE.Vector3(-kaneAlong.z, 0, kaneAlong.x);
+const kanePierOffsets = KANE_PIER_X.map(x => (x - KANE_PIER_X[0]) / kaneAlong.x);
+const kaneFacadeWidth = kanePierOffsets.at(-1);
+const KANE_PASSAGE_FRONT = 1.3;
+const KANE_PASSAGE_CEILING = 55.05;
+
+function kaneArcadeCollision(x, z, y) {
+    const dx = x - kaneFacadeOrigin.x, dz = z - kaneFacadeOrigin.z;
+    const along = dx * kaneAlong.x + dz * kaneAlong.z;
+    const out = dx * kaneOut.x + dz * kaneOut.z;
+    if (along < -0.75 || along > kaneFacadeWidth + 0.85 || out < -0.5 || out > 3.1) return null;
+    if (out < 0.12 || y >= KANE_PASSAGE_CEILING) return true;
+    return out >= KANE_PASSAGE_FRONT && out <= 2.78
+        && kanePierOffsets.some(pier => Math.abs(along - pier - 0.53) < 0.83);
 }
-function stairTread(S, u, k) {
-    const [top, bot] = stairEnds(S, u);
-    return bot + (S.n - k) * STEP_R; // 7 steps, 6 in each, rising from the south (lower) edge
+
+function clipKanePierBacks(material) {
+    const plane = (axis, limit) => new THREE.Plane(axis, -limit).translate(kaneFacadeOrigin);
+    // The source's full-depth precast fins fill the covered walkway on the ground floor.
+    material.clippingPlanes = [
+        plane(kaneAlong.clone().negate(), 0.8), plane(kaneAlong.clone(), kaneFacadeWidth + 0.9),
+        plane(kaneOut.clone().negate(), 0.45), plane(kaneOut.clone(), KANE_PASSAGE_FRONT),
+        plane(new THREE.Vector3(0, -1, 0), -49), plane(new THREE.Vector3(0, 1, 0), KANE_PASSAGE_CEILING)
+    ];
+    material.clipIntersection = true;
+    material.clipShadows = true;
 }
-function stairH(S, x, z, h) {
-    const rx = x - S.ox, rz = z - S.oz;
-    const u = -(rx * S.dx + rz * S.dz), s = -rx * S.dz + rz * S.dx;
-    if (u < 0 || u > S.L || Math.abs(s) > S.w / 2) return h;
-    const k = Math.min(S.n - 1, Math.floor((s + S.w / 2) / S.w * S.n));
-    return Math.max(h, stairTread(S, u, k));
+
+function stairPt(stair, u, s) {
+    return [stair.ox - u * KANE_DX - s * KANE_DZ, stair.oz - u * KANE_DZ + s * KANE_DX];
 }
-function kaneStairH(x, z, h) {
-    if (KANE_STAIRS.on) h = stairH(KANE_STAIRS, x, z, h);
-    if (KANE_EXT.on) h = stairH(KANE_EXT, x, z, h);
-    return h;
+
+function stairBase(stair, u) {
+    return THREE.MathUtils.lerp(stair.lowEast, stair.lowWest, u / stair.L);
 }
+
+function kaneStairH(x, z, height, useTreads = true) {
+    for (const stair of [KANE_STAIRS, KANE_EXT]) {
+        const rx = x - stair.ox, rz = z - stair.oz;
+        const u = -(rx * KANE_DX + rz * KANE_DZ);
+        const across = -rx * KANE_DZ + rz * KANE_DX + KANE_WIDTH / 2;
+        if (u < 0 || u > stair.L || across < 0 || across > KANE_WIDTH) continue;
+        const base = stairBase(stair, u);
+        if (!useTreads) return base - 0.16;
+        const tread = Math.min(KANE_TREADS - 1, Math.floor(across * KANE_TREADS / KANE_WIDTH));
+        return base + (KANE_TREADS - tread) * KANE_RISE;
+    }
+    return height;
+}
+
+function plazaPavingHeight(x, z) {
+    return kaneStairH(x, z, H(x, z), false);
+}
+
 function flagAt(x, z) {
     const c = cellAt(x, z);
     return c < 0 ? 3 : GRID.flags[c];
@@ -1569,7 +1621,11 @@ function brickHook(bias) {
         v = v.replace("#include <project_vertex>", pv + "\nvBW = (modelMatrix * vec4(transformed, 1.0)).xyz;");
         sh.vertexShader = v;
         sh.fragmentShader = sh.fragmentShader.replace("#include <common>", "#include <common>\nvarying vec3 vBW;\n" + BRICK_GLSL)
-            .replace("#include <color_fragment>", "#include <color_fragment>\ndiffuseColor.rgb *= brickPat(vBW.xz);");
+            .replace("#include <color_fragment>", `#include <color_fragment>
+            vec2 plazaFade = smoothstep(vec2(-73.0, -86.0), vec2(-65.0, -75.0), vBW.xz)
+                * (1.0 - smoothstep(vec2(42.0, 34.0), vec2(53.0, 46.0), vBW.xz));
+            diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.366, 0.238, 0.198), plazaFade.x * plazaFade.y);
+            diffuseColor.rgb *= brickPat(vBW.xz);`);
     };
 }
 function brickMat(color, bias, extra) {
@@ -1718,7 +1774,7 @@ function addMissingTrunks(root) {
 function buildObelisk() {
     // Barnett Newman's Broken Obelisk: a Cor-ten pyramid with an inverted obelisk balanced point-down on its apex, top end broken off.
     const g = new THREE.Group(), gy = H(OBELISK.x, OBELISK.z);
-    const rust = new THREE.MeshStandardMaterial({ color: 0xb8623c, roughness: 0.65, metalness: 0.1, emissive: 0x3a1608, flatShading: true });
+    const rust = new THREE.MeshStandardMaterial({ color: 0x774d3c, roughness: 0.82, metalness: 0.1, flatShading: true });
     const PH = 3.0, TIPH = 0.95, SH = 4.3;
     const pyr = new THREE.Mesh(new THREE.ConeGeometry(2.1, PH, 4, 1), rust);
     pyr.rotation.y = Math.PI / 4; pyr.position.y = PH / 2 - 0.2;
@@ -1733,6 +1789,8 @@ function buildObelisk() {
     const shaft = new THREE.Mesh(sg, rust);
     shaft.rotation.y = Math.PI / 4 + 0.15; shaft.position.y = PH - 0.2 + TIPH + SH / 2;
     for (const m of [pyr, tip, shaft]) { m.castShadow = true; m.receiveShadow = true; g.add(m); }
+    const apron = box(7.0, 0.18, 7.0, 0, 0, 0, material(0xb8ae9f), g, false);
+    apron.rotation.y = -KANE_ANGLE;
     g.position.set(OBELISK.x, gy, OBELISK.z);
     return g;
 }
@@ -1747,30 +1805,51 @@ function buildKaneRoof() {
         const m = new THREE.Mesh(new THREE.BoxGeometry(1.5, 0.6, 1.1), pad);
         m.position.set(cx + d[0] * u + n[0] * sOff, y + 0.3, cz + d[1] * u + n[1] * sOff); m.rotation.y = -ang; m.castShadow = true; g.add(m);
     }
+    const skylight = new THREE.Group();
+    skylight.name = "Kane Hall · raised roof glazing";
+    skylight.position.set(cx - n[0] * 6.3, y + 0.15, cz - n[1] * 6.3);
+    skylight.rotation.y = -ang;
+    const frame = material(0xb9b6ac);
+    const glass = material(0x64777b, { roughness: 0.44 });
+    const glazedFace = box(29.7, 1.44, 0.12, 0, 0.64, 0.3, frame, skylight);
+    glazedFace.rotation.x = -0.44;
+    for (let i = -13; i <= 13; i++) {
+        const pane = box(0.99, 1.14, 0.06, i * 1.08, 0.67, 0.38, glass, skylight, false);
+        pane.rotation.x = glazedFace.rotation.x;
+    }
+    const back = box(29.7, 0.16, 1.7, 0, 0.66, -0.73, frame, skylight);
+    back.rotation.x = -0.72;
+    g.add(skylight);
     return g;
 }
 function buildKaneStairs() {
-    const g = new THREE.Group();
-    const mat = new THREE.MeshStandardMaterial({ color: 0xc4beb2, roughness: 0.9, metalness: 0 });
-    mat.onBeforeCompile = sh => {
-        sh.vertexShader = sh.vertexShader.replace("#include <project_vertex>",
-            "vec4 mvPosition = modelViewMatrix * vec4( transformed, 1.0 ); mvPosition.xyz *= (1.0 - 0.22 / max(length(mvPosition.xyz), 1.0)); gl_Position = projectionMatrix * mvPosition;");
-    };
-    for (const S of [KANE_STAIRS, KANE_EXT]) {
-        const ds = S.w / S.n, rot = -Math.atan2(S.dz, S.dx);
-        for (let u0 = 0; u0 < S.L; u0 += S.seg) {
-            const uc = u0 + S.seg / 2;
-            for (let k = 0; k < S.n; k++) {
-                const top = stairTread(S, uc, k), hgt = 1.3;
-                const p = stairPt(S, uc, -S.w / 2 + (k + 0.5) * ds);
-                const m = new THREE.Mesh(new THREE.BoxGeometry(S.seg + 0.03, hgt, ds), mat);
-                m.position.set(p[0], top - hgt / 2, p[1]); m.rotation.y = rot;
-                m.castShadow = true; m.receiveShadow = true;
-                g.add(m);
+    const positions = [], indices = [];
+    const mat = new THREE.MeshStandardMaterial({ color: 0xbeb7a9, roughness: 0.95, side: THREE.DoubleSide });
+    for (const stair of [KANE_STAIRS, KANE_EXT]) {
+        const quad = (s0, s1, h0, h1) => {
+            const first = positions.length / 3;
+            for (const [u, s, h] of [[0, s0, h0], [stair.L, s0, h0], [stair.L, s1, h1], [0, s1, h1]]) {
+                const [x, z] = stairPt(stair, u, s);
+                positions.push(x, stairBase(stair, u) + h, z);
             }
+            indices.push(first, first + 1, first + 2, first, first + 2, first + 3);
+        };
+        for (let i = 0; i < KANE_TREADS; i++) {
+            const front = -KANE_WIDTH / 2 + (i + 1) * KANE_WIDTH / KANE_TREADS;
+            const back = front - KANE_WIDTH / KANE_TREADS;
+            const height = (KANE_TREADS - i) * KANE_RISE;
+            quad(back, front, height, height);
+            quad(front, front, height - KANE_RISE, height);
         }
     }
-    return g;
+    const geometry = new THREE.BufferGeometry();
+    geometry.setAttribute("position", new THREE.Float32BufferAttribute(positions, 3));
+    geometry.setIndex(indices);
+    geometry.computeVertexNormals();
+    const steps = new THREE.Mesh(geometry, mat);
+    steps.name = "Red Square · continuous concrete steps";
+    steps.receiveShadow = true;
+    return steps;
 }
 let _stairTex;
 function stairTexture() {
@@ -1791,8 +1870,6 @@ function stairTexture() {
         }, reject);
     });
     const campus = gltf.scene;
-    KANE_STAIRS.on = true;
-    KANE_EXT.on = true;
     WST.on = true;
     for (const o of campusMeshes(campus)) {
         const name = o.material.name;
@@ -1823,7 +1900,7 @@ function stairTexture() {
                 if (Math.abs(v.y - originalGround) < 2) {
                     // The stair meshes supply the treads. The surrounding terrain follows the ramp.
                     const stairGround = westStairH(v.x, v.z, originalGround, false);
-                    v.y = KANE_STAIRS.on ? kaneStairH(v.x, v.z, stairGround) + layer : stairGround + layer;
+                    v.y = kaneStairH(v.x, v.z, stairGround, false) + layer;
                     v.applyMatrix4(inv);
                     p.setXYZ(i, v.x, v.y, v.z);
                 }
@@ -1890,6 +1967,7 @@ function stairTexture() {
             o.material.metalness = 0.15;
         }
         applySurfaceFinish(o.material, name);
+        if (name === "Precast") clipKanePierBacks(o.material);
         o.castShadow = !/^(Ground|Grass|Road|Walk|ShoreGrass|Wetland)$/.test(name);
         o.receiveShadow = true;
     }
@@ -1910,7 +1988,7 @@ function stairTexture() {
         let x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9; for (const [x, z] of poly) { x0 = Math.min(x0, x); x1 = Math.max(x1, x); z0 = Math.min(z0, z); z1 = Math.max(z1, z); }
         const cs = 1.5, pos = [], uv = [], idx = [];
         const nx = Math.ceil((x1 - x0) / cs), nz = Math.ceil((z1 - z0) / cs), vi = new Map();
-        const V = (i, j) => { const key = i * 10000 + j; let v = vi.get(key); if (v === undefined) { const x = x0 + i * cs, z = z0 + j * cs; v = pos.length / 3; pos.push(x, H(x, z) + lift, z); uv.push(x / 2.4, z / 2.4); vi.set(key, v); } return v; };
+        const V = (i, j) => { const key = i * 10000 + j; let v = vi.get(key); if (v === undefined) { const x = x0 + i * cs, z = z0 + j * cs; v = pos.length / 3; pos.push(x, plazaPavingHeight(x, z) + lift, z); uv.push(x / 2.4, z / 2.4); vi.set(key, v); } return v; };
         for (let i = 0; i < nx; i++) for (let j = 0; j < nz; j++) {
             if (!inPoly(x0 + (i + 0.5) * cs, z0 + (j + 0.5) * cs, poly)) continue;
             const a = V(i, j), b = V(i + 1, j), c = V(i, j + 1), d = V(i + 1, j + 1);
@@ -1918,8 +1996,8 @@ function stairTexture() {
         }
         const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute("uv", new THREE.Float32BufferAttribute(uv, 2));
         g.setIndex(idx); g.computeVertexNormals();
-        const m = new THREE.Mesh(g, brickMat(surfaceColor("BrickWarm"), 0.18, { depthWrite: false }));
-         m.renderOrder = order; m.frustumCulled = false; m.receiveShadow = true; m.userData.mat = "BrickPatch";
+        const m = new THREE.Mesh(g, brickMat(0xa3867b, 0.18, { depthWrite: false }));
+        m.renderOrder = order; m.frustumCulled = false; m.receiveShadow = true; m.userData.mat = "BrickPatch";
         return m;
     }
     const P = (pts) => pts.map(([i, j]) => [-20 + (i - 600) * 0.35, -50 + (j - 450) * 0.35]);
@@ -1929,13 +2007,13 @@ function stairTexture() {
     scene.add(brickPatch(P([[745, 440], [800, 440], [812, 580], [796, 690], [755, 690], [730, 570]]), -100 + 13.4, 0.075));
     scene.add(brickPatch(P([[700, 680], [792, 672], [806, 722], [742, 735], [700, 720]]), -100 + 13.4, 0.075));
     const apron = new THREE.Mesh(libraryApronSurface(H),
-        brickMat(surfaceColor("BrickWarm"), 0.22, { depthWrite: false }));
+        brickMat(0xa3867b, 0.16, { depthWrite: false }));
     apron.receiveShadow = true;
     apron.renderOrder = -100 + 14.1;
     apron.userData.mat = "BrickPatch";
     scene.add(apron);
-    const redSquare = new THREE.Mesh(redSquareSurface(H),
-        brickMat(surfaceColor("BrickWarm"), 0.26, { depthWrite: false }));
+    const redSquare = new THREE.Mesh(redSquareSurface(plazaPavingHeight),
+        brickMat(0xa3867b, 0.26, { depthWrite: false }));
     redSquare.receiveShadow = true;
     redSquare.renderOrder = -100 + 14.25;
     redSquare.userData.mat = "BrickPatch";
@@ -1943,20 +2021,20 @@ function stairTexture() {
     // Diagonal grey seams in Red Square (pixel coords picked from the satellite crop centred -7.8,-41.4 at 0.2 m/px).
     {
         const segs = [[245, 370, 262, 450], [262, 450, 280, 520], [475, 395, 310, 520], [120, 452, 190, 490], [190, 490, 262, 530], [590, 480, 460, 515], [460, 515, 325, 535], [525, 380, 580, 315], [560, 380, 665, 345], [555, 405, 665, 410], [540, 420, 600, 470], [345, 575, 450, 610], [450, 610, 560, 650], [225, 590, 270, 550], [330, 565, 345, 575], [350, 570, 330, 540], [250, 370, 245, 340], [420, 340, 480, 330]];
-        const pos = [], idx = [], hw = 0.3;
+        const pos = [], idx = [], hw = 0.105;
         for (const [ax, az, bx, bz] of segs) {
             const A = [-7.8 + (ax - 400) * 0.2, -41.4 + (az - 350) * 0.2], B = [-7.8 + (bx - 400) * 0.2, -41.4 + (bz - 350) * 0.2];
             const L = Math.hypot(B[0] - A[0], B[1] - A[1]), n = Math.max(1, Math.ceil(L / 2.5)), nx = -(B[1] - A[1]) / L * hw, nz = (B[0] - A[0]) / L * hw;
             let prev = -1;
             for (let i = 0; i <= n; i++) {
-                const x = A[0] + (B[0] - A[0]) * i / n, z = A[1] + (B[1] - A[1]) * i / n, y = H(x, z) + 0.1;
+                const x = A[0] + (B[0] - A[0]) * i / n, z = A[1] + (B[1] - A[1]) * i / n, y = plazaPavingHeight(x, z) + 0.07;
                 const k = pos.length / 3; pos.push(x + nx, y, z + nz, x - nx, y, z - nz);
                 if (prev >= 0) idx.push(prev, k, prev + 1, prev + 1, k, k + 1);
                 prev = k;
             }
         }
         const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(idx); g.computeVertexNormals();
-        const m = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ color: 0xab9786, roughness: 0.95, side: THREE.DoubleSide, depthWrite: false }));
+        const m = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ color: 0xafa092, roughness: 0.95, side: THREE.DoubleSide, depthWrite: false }));
         m.material.onBeforeCompile = _bump; m.renderOrder = -100 + 14.5; m.frustumCulled = false; m.userData.mat = "Seam"; scene.add(m);
     }
 
@@ -1990,35 +2068,61 @@ function stairTexture() {
         put(S.L, S.L + S.top, lo + (WST_FIRST + WST_SECOND) * STEP_R);
     }
 
-    // Kane Hall colonnade: the model already has ten plain slab piers; add the real hall's flared pier heads and feet,
-    // the thin fins between the piers, and the heavy roof fascia and mid-height transom beam (from the user's Apple Maps shots).
+    // Kane Hall's concrete frame sits in front of deep, divided window bays.
     {
-        const KA = Math.atan(0.509), KC = [-27.2, -23.0, -18.8, -14.6, -10.4, -6.2, -2.0, 2.2, 6.4, 10.4];
-        const kline = x => -56.85 + 0.509 * x, yt = 65.9;
-        const cm = new THREE.MeshStandardMaterial({ color: 0xc2bfb3, roughness: 0.92, metalness: 0 });
-        const cm2 = new THREE.MeshStandardMaterial({ color: 0xb4b1a6, roughness: 0.95, metalness: 0 });
-        const grp = new THREE.Group();
-        const place = (mesh, xw, zw) => { const z = kline(xw) + zw; mesh.position.set(xw, mesh.position.y, z); mesh.rotation.y = -KA; mesh.castShadow = true; mesh.receiveShadow = true; grp.add(mesh); };
-        const flare = (w0, w1, h, depth, up) => { // trapezoid in (x, y): w0 at the pier, w1 at the far end
-            const sh = new THREE.Shape(up ? [new THREE.Vector2(-w0 / 2, 0), new THREE.Vector2(w0 / 2, 0), new THREE.Vector2(w1 / 2, h), new THREE.Vector2(-w1 / 2, h)] : [new THREE.Vector2(-w1 / 2, 0), new THREE.Vector2(w1 / 2, 0), new THREE.Vector2(w0 / 2, h), new THREE.Vector2(-w0 / 2, h)]);
-            const g = new THREE.ExtrudeGeometry(sh, { depth, bevelEnabled: false }); return g; };
-        for (const xc of KC) {
-            const zf = kline(xc) + 2.3, yb = H(xc, zf) - 0.6;
-            // head: widens up under the fascia; foot: widens down to the plaza
-            const hd = new THREE.Mesh(flare(1.8, 3.0, 3.4, 2.3, true), cm); hd.position.y = yt - 4.5; hd.position.z = 0; place(hd, xc, 0);
-            const ft = new THREE.Mesh(flare(1.8, 2.7, 2.6, 2.3, false), cm); ft.position.y = yb; place(ft, xc, 0);
-            // thin fins in the bay to the east of each pier (two per bay), between the transom and the fascia
-            if (xc < 10) for (const f of [1.55, 2.65]) {
-                const x2 = xc + f / Math.cos(KA) * 1.0, fh = yt - 5.2 - (yb + 4.4);
-                const fin = new THREE.Mesh(new THREE.BoxGeometry(0.34, fh, 0.55), cm2); fin.position.y = yb + 4.4 + fh / 2; place(fin, x2, 0.45);
+        const centers = KANE_PIER_X;
+        const concrete = material(0xc1bcb0);
+        const mullion = material(0xa29c8e);
+        const facade = new THREE.Group();
+        facade.name = "Kane Hall · recessed plaza façade";
+        const part = (w, h, d, x, y, setback, mat = concrete) => {
+            const mesh = box(w, h, d, x, y, kaneFront(x) + setback, mat, facade);
+            mesh.rotation.y = -KANE_FACADE_ANGLE;
+        };
+        const top = 65.85;
+        for (const x of centers) {
+            const base = Hb(x, kaneFront(x) + 2.3) - 0.15;
+            part(0.88, top - KANE_PASSAGE_CEILING, 2.45, x, (top + KANE_PASSAGE_CEILING) / 2, 1.72);
+            part(0.88, KANE_PASSAGE_CEILING - base, 1.15, x,
+                (base + KANE_PASSAGE_CEILING) / 2, 2.4);
+        }
+        for (let i = 1; i < centers.length; i++) {
+            const x = (centers[i - 1] + centers[i]) / 2;
+            const sill = 55.25;
+            part(4.26, 0.48, 0.65, x, sill, 0.8);
+            part(0.20, 8.8, 0.36, x - 0.72, sill + 4.4, 0.79, mullion);
+            part(0.20, 8.8, 0.36, x + 0.72, sill + 4.4, 0.79, mullion);
+        }
+        const center = (centers[0] + centers.at(-1)) / 2;
+        const width = kaneFacadeWidth;
+        part(width + 1.0, 0.32, 1.7, center, KANE_PASSAGE_CEILING + 0.16, 0.66);
+        part(width + 1.7, 1.05, 2.65, center, top - 0.52, 1.7);
+        scene.add(facade);
+    }
+    // Odegaard's east elevation has stacked brick spandrels and inset windows.
+    {
+        const facade = new THREE.Group();
+        facade.name = "Odegaard Library · east brick window bays";
+        const brick = material(0x9c806a);
+        const concrete = material(0xb1a38e);
+        for (const [start, end, wallX, count] of [
+            [-95.7, -79.2, -46.72, 5],
+            [-77.8, -57.2, -55.32, 6],
+            [-55.6, -45.0, -58.02, 3]
+        ]) {
+            const bay = (end - start) / count;
+            for (let i = 0; i <= count; i++) {
+                const z = start + i * bay;
+                const x = wallX + 0.36 - (z - start) * 0.008;
+                box(0.55, 11.55, 0.32, x, 55.78, z, brick, facade);
+                if (i === count) continue;
+                for (const y of [51.65, 55.72, 59.79]) {
+                    box(0.70, 2.18, bay, x - 0.25, y, z + bay / 2, brick, facade);
+                    box(0.75, 0.24, bay, x - 0.24, y + 1.2, z + bay / 2, concrete, facade);
+                }
             }
         }
-        const x0 = KC[0] - 1.6, x1 = KC[KC.length - 1] + 1.6, mx = (x0 + x1) / 2, len = (x1 - x0) / Math.cos(KA);
-        const yb0 = H(mx, kline(mx) + 2.3) - 0.6;
-        const fas = new THREE.Mesh(new THREE.BoxGeometry(len, 1.5, 2.5), cm); fas.position.y = yt - 0.75; place(fas, mx, 1.15);
-        const lip = new THREE.Mesh(new THREE.BoxGeometry(len, 0.35, 2.7), cm2); lip.position.y = yt + 0.15; place(lip, mx, 1.15);
-        const trn = new THREE.Mesh(new THREE.BoxGeometry(len, 0.5, 1.4), cm2); trn.position.y = yb0 + 4.4; place(trn, mx, 0.7);
-        scene.add(grp);
+        scene.add(facade);
     }
     scene.add(campus);
     tileCampus(campus);
@@ -2435,13 +2539,12 @@ function blocked(x, z) {
         z > bounds.maxZ - radius
     ) return true;
 
-    return (
-        flagAt(x, z) ||
-        flagAt(x + radius, z) ||
-        flagAt(x - radius, z) ||
-        flagAt(x, z + radius) ||
-        flagAt(x, z - radius)
-    ) !== 0;
+    return solidAt(x, z) || solidAt(x + radius, z) || solidAt(x - radius, z)
+        || solidAt(x, z + radius) || solidAt(x, z - radius);
+}
+
+function solidAt(x, z) {
+    return kaneArcadeCollision(x, z) ?? flagAt(x, z) !== 0;
 }
 
 // Stops the player walking straight up retaining walls and cliffs.
@@ -2638,6 +2741,8 @@ let cameraArm = 0;
 function cameraObstructed(x, y, z) {
     const ground = H(x, z);
     if (y < ground + 0.22) return true;
+    const arcade = kaneArcadeCollision(x, z, y);
+    if (arcade !== null && y < KANE_PASSAGE_CEILING) return arcade;
     const cell = cellAt(x, z);
     return cell >= 0 && (GRID.flags[cell] & 1) && y < ground + GRID.roof[cell] + 0.5;
 }

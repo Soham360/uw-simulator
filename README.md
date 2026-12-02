@@ -32,14 +32,14 @@ The [full campus model](https://uw.arch.songming.org/) and its [aerial, Suzzallo
 
 | Area | In the simulator |
 | --- | --- |
-| Red Square and Suzzallo | The mapped plaza outline and monument islands define a continuous brick surface. The library has a distinct entry flight and tracery across all thirteen Reading Room windows. |
+| Red Square and Suzzallo | The plaza has muted brick, narrow stone bands, and continuous shallow steps in front of Kane Hall’s recessed bays. The library has a distinct entry flight and tracery across all thirteen Reading Room windows. |
 | The Quad | The mapped Yoshino locations drive 29 individually branched, faceted trees around the campus paths. |
 | Rainier Vista | Drumheller's basin has segmented coping, concentric ripples, a central plume and arcing jets. |
 | Husky Stadium | Turf, yard lines, hash marks and end zones follow the mapped playing-field center and orientation. |
 | Campus edges | Simplified U District building footprints and terrain provide context beyond the walkable boundaries. |
 | Minimap | Roads, paths, lawns, courts, plaza and water come from the scene geometry. Building silhouettes come from the collision grid, and tree crowns mark the wooded areas and the Quad. |
 
-The [Apple Maps satellite view of UW](https://maps.apple.com/?ll=47.6553,-122.3077&t=k&z=17) was also checked in 3D. Red Square reads as an open brick plaza west of Suzzallo, the Quad has tree rows around its diagonal walks, and Drumheller is a dark circular basin with a light rim. The minimap uses the simulator’s own geometry and mapped trees to preserve those landmarks and sightlines.
+The [Apple Maps satellite view of UW](https://maps.apple.com/?ll=47.6553,-122.3077&t=k&z=17) was also checked in 3D. Red Square reads as an open brick plaza west of Suzzallo, the Quad has tree rows around its diagonal walks, and Drumheller is a dark circular basin with a light rim. The minimap uses the simulator’s own geometry and mapped trees to preserve those landmarks and sightlines. The [UW ground-level Red Square panorama](https://tour.concept3d.com/share/T_MRB88GI/stop/5) was used to check the brick, concrete treads, and Kane Hall façade.
 
 Additional geographic sources are the [UW Facilities public GIS inventory](https://facilities.uw.edu/catalog/gis-maps) for Quad trees, [OpenStreetMap contributors](https://www.openstreetmap.org/copyright) for the [Red Square boundary](https://www.openstreetmap.org/relation/7779519), [stadium field](https://www.openstreetmap.org/way/235758229) and neighborhood outlines, and [USGS 3DEP](https://www.usgs.gov/3d-elevation-program) for background terrain. The neighborhood footprints and elevation raster were obtained through the source model's published geographic inputs. Building heights outside campus and small architectural details are approximate.
 
