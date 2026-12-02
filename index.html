@@ -14,7 +14,6 @@
     }
 }
 </script>
-    <script type="module" src="multiplayer.js"></script>
 
 <style>
     :root {
@@ -1490,10 +1489,13 @@ function tileCampus(root) {
     }
 }
 
+let fountainCenter;
+
 function addDrumhellerSpray(pool) {
     pool.updateWorldMatrix(true, false);
     pool.geometry.computeBoundingBox();
     const center = pool.geometry.boundingBox.getCenter(new THREE.Vector3()).applyMatrix4(pool.matrixWorld);
+    fountainCenter = center;
     buildFountainRim(scene, center);
     const count = mobileGraphics ? 340 : 600;
     const phases = new Float32Array(count * 3);
@@ -1676,7 +1678,7 @@ const PILLAR_C = { x: -40.2, z: -47 };
 function nearPillars(q) { return Math.hypot((q.x0 + q.x1) / 2 - PILLAR_C.x, (q.z0 + q.z1) / 2 - PILLAR_C.z) < 8 && q.y0 < 52; }
 // The inverted obelisk sculpture in Red Square.
 const OBELISK = { x: 18.2, z: -32.4 };
-const leafMeshes = [], trunkMeshes = [];
+const leafMeshes = [], trunkMeshes = [], mapCanopies = [];
 function addMissingTrunks(root) {
     const cell = 2, hash = new Map(), v = new THREE.Vector3();
     for (const o of trunkMeshes) {
@@ -1692,9 +1694,11 @@ function addMissingTrunks(root) {
         for (const [r, q] of boxes) {
             const w = Math.max(q.x1 - q.x0, q.z1 - q.z0), hgt = q.y1 - q.y0, cx = (q.x0 + q.x1) / 2, cz = (q.z0 + q.z1) / 2;
             if (w < 1.2 || w > 16 || hgt > 14 || hgt < w * 0.35) continue;     // not a round canopy
-            if (hasTrunk(cx, cz)) continue;
-            const gy = H(cx, cz), clear = Math.min(2.6, 0.9 + w * 0.22);
+            const gy = H(cx, cz);
             if (q.y1 < gy - 5) continue;
+            mapCanopies.push([cx, cz, (q.x1 - q.x0) / 2, (q.z1 - q.z0) / 2]);
+            if (hasTrunk(cx, cz)) continue;
+            const clear = Math.min(2.6, 0.9 + w * 0.22);
             const up = Math.max(0, gy + clear - q.y0);
             lift.set(r, up);
             const top = q.y0 + up + hgt * 0.45, rad = Math.min(0.5, Math.max(0.2, w * 0.045));
@@ -2030,7 +2034,7 @@ const LANDMARK_DEFS = [
     ["Meany Hall", -92, 27, 46, 30, "The performing arts hall west of Red Square."],
     ["Allen Library", 171, 26, 46, 30, "The research library wing behind Suzzallo."],
     ["Mary Gates Hall", 116, 105, 48, 36, "Student services and learning commons on Rainier Vista."],
-    ["Drumheller Fountain", 114, 220, 42, 12, "The fountain at the foot of Rainier Vista."],
+    ["Drumheller Fountain", fountainCenter?.x ?? 114, fountainCenter?.z ?? 220, 42, 12, "The fountain at the foot of Rainier Vista."],
     ["Guggenheim Hall", 224, 169, 42, 28, "Home of aeronautics and astronautics."],
     ["Mechanical Engineering Building", 341, 230, 40, 24, "Your home base for mechanical engineering."],
     ["The Quad", 150, -165, 70, 10, "The cherry blossom quad framed by classic brick buildings."],
@@ -2781,7 +2785,9 @@ baseMap.height = GRID.h >> 1;
         for (let i = 0; i < baseMap.width; i++) {
             const c = (j * 2) * GRID.w + i * 2;
             const f = GRID.flags[c];
-            const shade = Math.max(-0.35, Math.min(0.35, (GRID.hi[c - 2 > 0 ? c - 2 : c] - GRID.hi[c + 2 < GRID.hi.length ? c + 2 : c]) / 60));
+            const west = GRID.hi[i > 0 ? c - 2 : c];
+            const east = GRID.hi[i + 1 < baseMap.width ? c + 2 : c];
+            const shade = Math.max(-0.25, Math.min(0.25, (west - east) / 60));
             let r = 130, g = 151, b = 113;
             if (f & 2) { r = 123; g = 157; b = 162; }
             const k = (j * baseMap.width + i) * 4;
@@ -2794,7 +2800,7 @@ baseMap.height = GRID.h >> 1;
     bctx.putImageData(img, 0, 0);
     scene.updateMatrixWorld(true);
     drawCampusSurfaces(bctx, campusMeshes(scene), GRID);
-    bctx.fillStyle = "#756b65";
+    bctx.fillStyle = "#82817a";
     bctx.beginPath();
     for (let j = 0; j < baseMap.height; j++) {
         let start = -1;
@@ -2808,6 +2814,20 @@ baseMap.height = GRID.h >> 1;
         }
     }
     bctx.fill();
+
+    // Show canopy gaps and the Quad's tree rows around the mapped walks.
+    for (const [trees, color] of [
+        [mapCanopies, "#48634b"],
+        [cherryTrees.map(([x, z, h]) => [x, z, h * 0.49, h * 0.49]), "#9b7476"]
+    ]) {
+        bctx.fillStyle = color;
+        for (const [x, z, rx, rz] of trees) {
+            bctx.beginPath();
+            bctx.ellipse((x - GRID.x0) / 2, (z - GRID.z0) / 2,
+                Math.max(0.4, rx / 2), Math.max(0.4, rz / 2), 0, 0, Math.PI * 2);
+            bctx.fill();
+        }
+    }
 }
 
 function mapX(x) {
@@ -3347,11 +3367,12 @@ setTimeout(() => {
 }, 400);
 
 window.__freecam = null;
-window.__uw = { Hb, flagAt, geese, player, camera, scene, THREE, H, startGame,
+window.__uw = { Hb, flagAt, geese, player, character, outfitMat, camera, scene, THREE, H, startGame,
     freeCam: (px, py, pz, tx, ty, tz) => { window.__freecam = { p: [px, py, pz], t: [tx, ty, tz] }; },
     clearCam: () => { window.__freecam = null; }, setCam: (y, p, d) => { cameraYaw = y; cameraPitch = p; cameraDistance = d; }, teleport: (x, z) => { player.position.set(x, H(x, z), z); updateCamera(0, true); } };
 
 animate();
+import("./multiplayer.js").catch(error => console.warn("Multiplayer could not start", error));
 
 </script>
 

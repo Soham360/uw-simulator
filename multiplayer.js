@@ -3,23 +3,10 @@
 // players; game and chat data go browser to browser. Nobody runs a game server of their own.
 const PEERJS_URL = "https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js";
 const SEND_HZ = 10;
-const MAX_PEERS = 7; // mesh of 8 players total keeps WebRTC load sane
+const MAX_PEERS = 7; // 8 players total, including the host
 
-function waitFor(fn) {
-    return new Promise(resolve => {
-        const t = setInterval(() => {
-            const v = fn();
-            if (v) { clearInterval(t); resolve(v); }
-        }, 100);
-    });
-}
-
-const U = await waitFor(() => window.__uw && window.__uw.player && window.__uw.scene && window.__uw);
-const { THREE, scene, player, camera } = U;
+const { THREE, scene, player, character: localChar, outfitMat } = window.__uw;
 const $ = id => document.getElementById(id);
-const localChar = player.children.find(c => c.isGroup);
-const torsoMesh = localChar.children.find(c => c.isMesh);
-const outfitMat = torsoMesh.material;
 
 /* ------------------------------ UI ------------------------------ */
 const css = document.createElement("style");
@@ -139,7 +126,7 @@ function makeRemote(id, name) {
 }
 
 function applyState(id, s) {
-    if (!s || typeof s.x !== "number") return;
+    if (![s.x, s.y, s.z, s.r].every(Number.isFinite)) return;
     let r = remotes.get(id);
     const name = clean(s.n, 16) || "Player";
     if (!r) r = makeRemote(id, name);
@@ -157,6 +144,8 @@ function dropRemote(id) {
     if (!r) return;
     remoteRoot.remove(r.root);
     r.tag.material.map.dispose();
+    r.tag.material.dispose();
+    r.mat.dispose();
     remotes.delete(id);
     updateCount();
 }
@@ -185,7 +174,7 @@ function updateRemotes(dt) {
 let role = null, hostPeer = null, selfPeer = null, hostConn = null, lobby = "", joining = false, gen = 0;
 const conns = new Map(); // host only: peerId -> connection
 const lastStates = new Map(); // host only: peerId -> last state
-let lastSend = 0;
+let joinTimeout;
 
 function loadPeerJS() {
     if (window.Peer) return Promise.resolve();
@@ -205,7 +194,7 @@ const connected = () => role === "host" || (role === "client" && hostConn && hos
 
 function updateCount() {
     const on = !!role && connected();
-    $("mp-btn-text").textContent = on ? `Lobby ${lobby} \u00b7 ${remotes.size + 1} online` : (role ? "Connecting..." : "Multiplayer");
+    $("mp-btn-text").textContent = on ? `Lobby ${lobby} \u00b7 ${remotes.size + 1} online` : (joining || role ? "Connecting..." : "Multiplayer");
     btn.classList.toggle("on", on);
 }
 
@@ -216,27 +205,7 @@ function broadcast(msg, exceptId) {
 function handle(msg, fromId) {
     // fromId is set by the host for client messages; clients trust the id in relayed messages.
     if (!msg || typeof msg !== "object") return;
-    const id = role === "host" ? fromId : String(msg.id || "");
-    if (!id || id === selfPeer) return;
-    if (msg.t === "s") {
-        const known = remotes.has(id);
-        applyState(id, msg);
-        if (!known) sys((remotes.get(id)?.name || "A player") + " joined");
-        if (role === "host") {
-            lastStates.set(id, msg);
-            broadcast({ ...msg, id }, id);
-        }
-        updateCount();
-    } else if (msg.t === "c") {
-        const r = remotes.get(id);
-        const text = String(msg.m || "").slice(0, 200);
-        addLine(r ? r.name : clean(msg.n, 16) || "Player", text);
-        if (role === "host") broadcast({ t: "c", id, n: r ? r.name : "Player", m: text }, id);
-    } else if (msg.t === "l") {
-        const r = remotes.get(id);
-        if (r) sys(r.name + " left");
-        dropRemote(id);
-    } else if (msg.t === "full") {
+    if (msg.t === "full" && role === "client") {
         const pm = /^public(?:-(\d+))?$/.exec(lobby);
         if (pm) { // public lobby full: roll over to the next public lobby
             const next = "public-" + ((pm[1] ? +pm[1] : 1) + 1);
@@ -245,24 +214,54 @@ function handle(msg, fromId) {
         }
         setStatus("This lobby is full (8 players max).");
         leave(true);
+        return;
     }
+    const id = role === "host" ? fromId : String(msg.id || "");
+    if (!id || id === selfPeer) return;
+    if (msg.t === "s") {
+        const known = remotes.has(id);
+        applyState(id, msg);
+        const remote = remotes.get(id);
+        if (!remote) return;
+        if (!known) sys(remote.name + " joined");
+        if (role === "host") {
+            lastStates.set(id, msg);
+            broadcast({ ...msg, id }, id);
+        }
+    } else if (msg.t === "c") {
+        const name = remotes.get(id)?.name || clean(msg.n, 16) || "Player";
+        const text = String(msg.m || "").slice(0, 200);
+        addLine(name, text);
+        if (role === "host") broadcast({ t: "c", id, n: name, m: text }, id);
+    } else if (msg.t === "l" && role === "client") {
+        const r = remotes.get(id);
+        if (r) sys(r.name + " left");
+        dropRemote(id);
+    }
+    updateCount();
 }
 
 function setupHost(peer, myGen) {
+    clearTimeout(joinTimeout);
+    joining = false;
     role = "host";
     peer.on("connection", c => {
         if (myGen !== gen) return c.close();
         c.on("open", () => {
+            if (myGen !== gen) return c.close();
             if (conns.size >= MAX_PEERS) { c.send({ t: "full" }); setTimeout(() => c.close(), 200); return; }
             conns.set(c.peer, c);
             c.send({ ...me(), id: "host" });
             for (const [id, st] of lastStates) c.send({ ...st, id });
         });
-        c.on("data", d => handle(d, c.peer));
+        c.on("data", d => { if (conns.get(c.peer) === c && myGen === gen) handle(d, c.peer); });
         const gone = () => {
-            if (!conns.delete(c.peer)) return;
+            if (myGen !== gen || conns.get(c.peer) !== c) return;
+            conns.delete(c.peer);
             lastStates.delete(c.peer);
-            handle({ t: "l" }, c.peer);
+            const remote = remotes.get(c.peer);
+            if (remote) sys(remote.name + " left");
+            dropRemote(c.peer);
             broadcast({ t: "l", id: c.peer });
         };
         c.on("close", gone);
@@ -277,39 +276,51 @@ function setupClient(peer, myGen) {
     role = "client";
     const c = peer.connect(hostPeer, { reliable: true, serialization: "json" });
     hostConn = c;
-    let opened = false;
     c.on("open", () => {
-        opened = true;
+        if (myGen !== gen) return c.close();
+        clearTimeout(joinTimeout);
+        joining = false;
         setStatus(`In lobby "${lobby}". Share the invite link.`);
         sys(`Joined lobby ${lobby}`);
         c.send(me());
         updateCount();
     });
-    c.on("data", d => handle(d));
+    c.on("data", d => { if (myGen === gen) handle(d); });
     c.on("close", () => {
-        if (myGen !== gen) return;
-        for (const id of [...remotes.keys()]) dropRemote(id);
-        sys("Host left, reconnecting...");
-        const code = lobby;
-        teardown();
-        setTimeout(() => { if (myGen === gen) join(code, true); }, 500 + Math.random() * 1500);
+        if (myGen === gen) retryLobby("Host disconnected. Rejoining...");
     });
-    // If the host never answers, try to take over the lobby ourselves.
+    c.on("error", () => {
+        if (myGen === gen) failJoin("Could not connect to the host. Try joining again.");
+    });
+}
+
+function failJoin(message) {
+    teardown();
+    setStatus(message);
+    updateCount();
+}
+
+function retryLobby(message) {
+    const code = lobby;
+    teardown();
+    const retryGen = gen;
+    setStatus(message);
+    updateCount();
     setTimeout(() => {
-        if (!opened && myGen === gen) {
-            const code = lobby; teardown();
-            join(code, true);
-        }
-    }, 9000);
+        if (retryGen === gen) join(code, true);
+    }, 500 + Math.random() * 1500);
 }
 
 function teardown() {
     gen++;
+    clearTimeout(joinTimeout);
+    joining = false;
     try { hostConn && hostConn.close(); } catch (e) {}
     for (const c of conns.values()) try { c.close(); } catch (e) {}
     conns.clear(); lastStates.clear();
-    try { selfPeer && peerObj && peerObj.destroy(); } catch (e) {}
+    try { peerObj && peerObj.destroy(); } catch (e) {}
     peerObj = null; selfPeer = null; hostConn = null; role = null;
+    for (const id of remotes.keys()) dropRemote(id);
 }
 let peerObj = null;
 
@@ -317,13 +328,15 @@ const isPublic = c => /^public(-\d+)?$/.test(c);
 async function join(code, quiet) {
     code = clean(code, 24).replace(/ /g, "-").toLowerCase();
     if (!code) { setStatus("Enter a lobby code first."); return; }
-    if (joining) return;
-    if (role) { teardown(); for (const id of [...remotes.keys()]) dropRemote(id); }
+    teardown();
     joining = true;
     const myGen = ++gen;
     if (!quiet) setStatus("Connecting...");
+    updateCount();
+    joinTimeout = setTimeout(() => failJoin("Multiplayer timed out. Try joining again."), 15000);
     try {
         await loadPeerJS();
+        if (myGen !== gen) return;
         lobby = code;
         hostPeer = "uwsim-soham360-" + code;
         const peer = new window.Peer(hostPeer, { debug: 0 });
@@ -340,33 +353,33 @@ async function join(code, quiet) {
                 cp.on("open", id => { if (myGen !== gen) return; selfPeer = id; setupClient(cp, myGen); });
                 cp.on("error", e2 => {
                     if (myGen !== gen) return;
-                    if (e2.type === "peer-unavailable") { const c2 = lobby; teardown(); join(c2, true); }
-                    else if (e2.type !== "network") setStatus("Connection problem: " + e2.type);
+                    if (e2.type === "peer-unavailable") retryLobby("Host is unavailable. Rejoining...");
+                    else if (!connected()) failJoin("Could not join the lobby: " + e2.type);
                 });
-            } else if (err.type === "peer-unavailable") {
-                const c2 = lobby; teardown(); join(c2, true);
+                cp.on("disconnected", () => {
+                    if (myGen === gen && !cp.destroyed) cp.reconnect();
+                });
             } else if (!settled) {
-                setStatus("Could not reach the matchmaking server. Try again in a moment.");
-                teardown(); updateCount();
+                failJoin("Could not reach the matchmaking server. Try again in a moment.");
             }
+        });
+        peer.on("disconnected", () => {
+            if (myGen === gen && !peer.destroyed) peer.reconnect();
         });
         localStorage.setItem("uw-name", clean($("mp-name").value, 16));
         if (isPublic(code)) history.replaceState(null, "", location.pathname + location.search);
         else history.replaceState(null, "", "#lobby=" + code);
     } catch (e) {
         console.warn("multiplayer join failed", e);
-        teardown();
-        setStatus("Could not connect. Check your connection and try again.");
+        if (myGen !== gen) return;
+        failJoin("Could not connect. Check your connection and try again.");
     }
-    joining = false;
     updateCount();
 }
 
 async function leave(silent) {
-    if (!role && !peerObj) return;
     if (connected()) { if (role === "host") broadcast({ t: "l", id: "host" }); }
     teardown();
-    for (const id of [...remotes.keys()]) dropRemote(id);
     if (!silent) { sys("Left the lobby"); setStatus("Left the lobby."); }
     history.replaceState(null, "", location.pathname + location.search);
     updateCount();
@@ -392,10 +405,10 @@ $("mp-private").addEventListener("click", async () => {
     let code = "p-";
     for (let i = 0; i < 6; i++) code += chars[Math.floor(Math.random() * chars.length)];
     $("mp-code").value = code;
-    await join(code);
+    join(code);
     const url = location.origin + location.pathname + "#lobby=" + code;
-    try { await navigator.clipboard.writeText(url); setStatus("Private lobby created. Invite link copied: " + url); }
-    catch (e) { setStatus("Private lobby created. Share this link: " + url); }
+    try { await navigator.clipboard.writeText(url); sys("Invite link copied."); }
+    catch (e) { $("mp-code").value = code; setStatus("Share this link: " + url); }
 });
 $("mp-leave").addEventListener("click", () => leave(false));
 $("mp-copy").addEventListener("click", async () => {
