@@ -30,7 +30,7 @@ const masonryPalette = {
     LightStone: 0xc4b69c, StepStone: 0xada394, RoofPatina: 0x47625e,
     RoofSlate: 0x51575e, RoofMembrane: 0x777971, RoofMetal: 0x737976,
     DarkGlass: 0x304b53, Glass: 0x527077, FinGlass: 0x648388,
-    Leaves: 0x3e644d, Trunk: 0x655747
+    Leaves: 0x355841, Trunk: 0x655747
 };
 
 export function surfaceColor(name, fallback) {
@@ -359,7 +359,8 @@ export function buildLibrarySteps(scene) {
 }
 
 const mapColors = {
-    Water: "#7b9da2", PoolWater: "#6e929b", Road: "#777b78", Walk: "#e2d6bf",
+    Water: "#5f8388", PoolWater: "#345958", Road: "#8a8b84", Walk: "#e2d6bf",
+    Grass: "#789565", ShoreGrass: "#6e8863", Wetland: "#647d65", ShoreSand: "#b2a082",
     Paving: "#ccc1aa", Track: "#a97d68", Court: "#a09683", Tile: "#c5a08c",
     BrickPath: "#ba8d76", BrickWarm: "#af7863", BrickPale: "#be907b",
     BrickBand: "#a5705e", BrickPatch: "#af7863", QuadPath: "#ba8d76",
