@@ -831,6 +831,7 @@ const maxPixelRatio = () => Math.min(devicePixelRatio, mobileGraphics ? 1.25 : 1
 let renderScale = 1;
 renderer.setPixelRatio(maxPixelRatio());
 renderer.setSize(innerWidth, innerHeight);
+renderer.localClippingEnabled = true;
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.autoUpdate = false;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
@@ -902,6 +903,18 @@ function cellAt(x, z) {
     if (cx < 0 || cz < 0 || cx >= GRID.w || cz >= GRID.h) return -1;
     return cz * GRID.w + cx;
 }
+// The height raster picked up the ventilation towers instead of the brick plaza.
+for (let x = -45; x <= -36; x++) {
+    const north = GRID.hi[cellAt(x, -52)];
+    const south = GRID.hi[cellAt(x, -43)];
+    for (let z = -51; z < -43; z++) {
+        const cell = cellAt(x, z);
+        if (GRID.hi[cell] <= 500) continue;
+        GRID.roof[cell] = Math.round(GRID.hi[cell] / 10 - 49);
+        GRID.flags[cell] |= 1;
+        GRID.hi[cell] = Math.round(THREE.MathUtils.lerp(north, south, (z + 52) / 9));
+    }
+}
 function Hb(x, z) {
     const fx = Math.min(GRID.w - 1.001, Math.max(0, x - GRID.x0 - 0.5));
     const fz = Math.min(GRID.h - 1.001, Math.max(0, z - GRID.z0 - 0.5));
@@ -957,6 +970,39 @@ const KANE_EXT = { ox: -45.6, oz: -45.4, L: 7.7, lowEast: 48.48, lowWest: 48.52 
 const KANE_ANGLE = Math.atan2(0.204, 0.979);
 const KANE_DX = Math.cos(KANE_ANGLE), KANE_DZ = Math.sin(KANE_ANGLE);
 const KANE_TREADS = 7, KANE_WIDTH = 4.4, KANE_RISE = 0.105;
+
+const KANE_FACADE_ANGLE = Math.atan(0.509);
+const KANE_PIER_X = [-27.2, -23, -18.8, -14.6, -10.4, -6.2, -2, 2.2, 6.4, 10.4];
+const kaneFront = x => -56.85 + 0.509 * x;
+const kaneFacadeOrigin = new THREE.Vector3(KANE_PIER_X[0], 0, kaneFront(KANE_PIER_X[0]));
+const kaneAlong = new THREE.Vector3(Math.cos(KANE_FACADE_ANGLE), 0, Math.sin(KANE_FACADE_ANGLE));
+const kaneOut = new THREE.Vector3(-kaneAlong.z, 0, kaneAlong.x);
+const kanePierOffsets = KANE_PIER_X.map(x => (x - KANE_PIER_X[0]) / kaneAlong.x);
+const kaneFacadeWidth = kanePierOffsets.at(-1);
+const KANE_PASSAGE_FRONT = 1.3;
+const KANE_PASSAGE_CEILING = 55.05;
+
+function kaneArcadeCollision(x, z, y) {
+    const dx = x - kaneFacadeOrigin.x, dz = z - kaneFacadeOrigin.z;
+    const along = dx * kaneAlong.x + dz * kaneAlong.z;
+    const out = dx * kaneOut.x + dz * kaneOut.z;
+    if (along < -0.75 || along > kaneFacadeWidth + 0.85 || out < -0.5 || out > 3.1) return null;
+    if (out < 0.12 || y >= KANE_PASSAGE_CEILING) return true;
+    return out >= KANE_PASSAGE_FRONT && out <= 2.78
+        && kanePierOffsets.some(pier => Math.abs(along - pier - 0.53) < 0.83);
+}
+
+function clipKanePierBacks(material) {
+    const plane = (axis, limit) => new THREE.Plane(axis, -limit).translate(kaneFacadeOrigin);
+    // The source's full-depth precast fins fill the covered walkway on the ground floor.
+    material.clippingPlanes = [
+        plane(kaneAlong.clone().negate(), 0.8), plane(kaneAlong.clone(), kaneFacadeWidth + 0.9),
+        plane(kaneOut.clone().negate(), 0.45), plane(kaneOut.clone(), KANE_PASSAGE_FRONT),
+        plane(new THREE.Vector3(0, -1, 0), -49), plane(new THREE.Vector3(0, 1, 0), KANE_PASSAGE_CEILING)
+    ];
+    material.clipIntersection = true;
+    material.clipShadows = true;
+}
 
 function stairPt(stair, u, s) {
     return [stair.ox - u * KANE_DX - s * KANE_DZ, stair.oz - u * KANE_DZ + s * KANE_DX];
@@ -1921,6 +1967,7 @@ function stairTexture() {
             o.material.metalness = 0.15;
         }
         applySurfaceFinish(o.material, name);
+        if (name === "Precast") clipKanePierBacks(o.material);
         o.castShadow = !/^(Ground|Grass|Road|Walk|ShoreGrass|Wetland)$/.test(name);
         o.receiveShadow = true;
     }
@@ -2023,21 +2070,21 @@ function stairTexture() {
 
     // Kane Hall's concrete frame sits in front of deep, divided window bays.
     {
-        const angle = Math.atan(0.509);
-        const centers = [-27.2, -23, -18.8, -14.6, -10.4, -6.2, -2, 2.2, 6.4, 10.4];
-        const front = x => -56.85 + 0.509 * x;
+        const centers = KANE_PIER_X;
         const concrete = material(0xc1bcb0);
         const mullion = material(0xa29c8e);
         const facade = new THREE.Group();
         facade.name = "Kane Hall · recessed plaza façade";
         const part = (w, h, d, x, y, setback, mat = concrete) => {
-            const mesh = box(w, h, d, x, y, front(x) + setback, mat, facade);
-            mesh.rotation.y = -angle;
+            const mesh = box(w, h, d, x, y, kaneFront(x) + setback, mat, facade);
+            mesh.rotation.y = -KANE_FACADE_ANGLE;
         };
         const top = 65.85;
         for (const x of centers) {
-            const base = Hb(x, front(x) + 2.3) - 0.15;
-            part(0.88, top - base, 2.45, x, (top + base) / 2, 1.72);
+            const base = Hb(x, kaneFront(x) + 2.3) - 0.15;
+            part(0.88, top - KANE_PASSAGE_CEILING, 2.45, x, (top + KANE_PASSAGE_CEILING) / 2, 1.72);
+            part(0.88, KANE_PASSAGE_CEILING - base, 1.15, x,
+                (base + KANE_PASSAGE_CEILING) / 2, 2.4);
         }
         for (let i = 1; i < centers.length; i++) {
             const x = (centers[i - 1] + centers[i]) / 2;
@@ -2047,7 +2094,8 @@ function stairTexture() {
             part(0.20, 8.8, 0.36, x + 0.72, sill + 4.4, 0.79, mullion);
         }
         const center = (centers[0] + centers.at(-1)) / 2;
-        const width = (centers.at(-1) - centers[0]) / Math.cos(angle);
+        const width = kaneFacadeWidth;
+        part(width + 1.0, 0.32, 1.7, center, KANE_PASSAGE_CEILING + 0.16, 0.66);
         part(width + 1.7, 1.05, 2.65, center, top - 0.52, 1.7);
         scene.add(facade);
     }
@@ -2491,13 +2539,12 @@ function blocked(x, z) {
         z > bounds.maxZ - radius
     ) return true;
 
-    return (
-        flagAt(x, z) ||
-        flagAt(x + radius, z) ||
-        flagAt(x - radius, z) ||
-        flagAt(x, z + radius) ||
-        flagAt(x, z - radius)
-    ) !== 0;
+    return solidAt(x, z) || solidAt(x + radius, z) || solidAt(x - radius, z)
+        || solidAt(x, z + radius) || solidAt(x, z - radius);
+}
+
+function solidAt(x, z) {
+    return kaneArcadeCollision(x, z) ?? flagAt(x, z) !== 0;
 }
 
 // Stops the player walking straight up retaining walls and cliffs.
@@ -2694,6 +2741,8 @@ let cameraArm = 0;
 function cameraObstructed(x, y, z) {
     const ground = H(x, z);
     if (y < ground + 0.22) return true;
+    const arcade = kaneArcadeCollision(x, z, y);
+    if (arcade !== null && y < KANE_PASSAGE_CEILING) return arcade;
     const cell = cellAt(x, z);
     return cell >= 0 && (GRID.flags[cell] & 1) && y < ground + GRID.roof[cell] + 0.5;
 }
