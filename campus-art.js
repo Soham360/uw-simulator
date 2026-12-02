@@ -522,7 +522,7 @@ const plazaRings = [
     ],
 ];
 
-function pavingSurface(boundaries, heightAt, subdivisions) {
+export function pavingSurface(boundaries, heightAt, subdivisions) {
     const rings = boundaries.map(ring => ring.map(([x, z]) => new THREE.Vector2(x, z)));
     const triangles = THREE.ShapeUtils.triangulateShape(rings[0], rings.slice(1));
     const points = rings.flat();
