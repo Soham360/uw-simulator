@@ -2065,12 +2065,12 @@ function stairTexture() {
             const bay = (end - start) / count;
             for (let i = 0; i <= count; i++) {
                 const z = start + i * bay;
-                const x = wallX - (z - start) * 0.008;
-                box(0.55, 13.3, 0.32, x, 56.65, z, brick, facade);
+                const x = wallX + 0.36 - (z - start) * 0.008;
+                box(0.55, 11.55, 0.32, x, 55.78, z, brick, facade);
                 if (i === count) continue;
                 for (const y of [51.65, 55.72, 59.79]) {
-                    box(0.22, 2.18, bay, x - 0.03, y, z + bay / 2, brick, facade);
-                    box(0.45, 0.24, bay, x, y + 1.2, z + bay / 2, concrete, facade);
+                    box(0.70, 2.18, bay, x - 0.25, y, z + bay / 2, brick, facade);
+                    box(0.75, 0.24, bay, x - 0.24, y + 1.2, z + bay / 2, concrete, facade);
                 }
             }
         }
