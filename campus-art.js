@@ -15,6 +15,22 @@ export const cherryTrees = [
     [105.99, -141.33, 9.3], [114.02, -133.43, 7.6]
 ];
 
+// UW Facilities tree inventory: Kwanzan by Mary Gates, Shirofugen by
+// Johnson, and the smaller Akebono Yoshinos south of Drumheller.
+const rainierGrove = [
+    [44.90, 94.97, 5.49], [41.50, 87.81, 5.49], [33.81, 91.69, 5.49],
+    [64.14, 76.87, 7.86], [57.23, 80.49, 7.62],
+    [63.89, 146.29, 5.61], [66.54, 140.74, 5.82], [58.80, 134.40, 5.43],
+    [60.73, 128.80, 4.63], [53.01, 123.26, 4.57], [54.46, 118.54, 4.85],
+    [72.06, 109.11, 4.42], [76.87, 110.92, 4.33], [82.98, 123.50, 5.58],
+    [81.55, 134.20, 5.33], [87.36, 135.62, 5.52], [75.21, 120.43, 3.96]
+];
+const fountainGrove = [
+    [159.24, 253.91, 3.51], [161.09, 258.51, 3.35], [171.10, 275.68, 4.27],
+    [114.98, 277.44, 4.57], [115.13, 285.56, 4.57], [124.14, 298.98, 4.27]
+];
+export const rainierCherries = [...rainierGrove, ...fountainGrove];
+
 const terrainPalette = {
     Ground: 0x687f52, Grass: 0x718950, ShoreGround: 0x7e8869,
     ShoreGrass: 0x687e53, Wetland: 0x647b5e, ShoreSand: 0xb2a082,
@@ -151,64 +167,342 @@ function branch(records, from, to, width) {
     });
 }
 
-export function buildQuadCanopy(scene, heightAt) {
-    const grove = new THREE.Group();
-    grove.name = "The Quad · Yoshino cherries";
-    const branches = [], blooms = [];
-    const palette = [0xe49dae, 0xf2b6c7, 0xf2cad5, 0xf9d8df, 0xd890a7];
-    const canopy = new THREE.IcosahedronGeometry(1, 1);
-    for (const [i, [x, z, h]] of cherryTrees.entries()) {
-        const y = heightAt(x, z);
-        const fork = [x + Math.sin(i) * 0.36, y + h * 0.37, z + Math.cos(i) * 0.28];
-        branch(branches, [x, y - 0.12, z], fork, h * 0.044);
+function seededRandom(seed) {
+    return () => {
+        seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+        return seed / 4294967296;
+    };
+}
 
-        for (let lobe = 0; lobe < 5; lobe++) {
-            const angle = (lobe * 2.4 + i * 1.71) % (2 * Math.PI);
-            const distance = h * (lobe === 4 ? 0.12 : 0.26);
-            const cx = fork[0] + Math.cos(angle) * distance;
-            const cz = fork[2] + Math.sin(angle) * distance;
-            const cy = y + h * (0.69 + 0.045 * (lobe % 3) + (lobe === 4 ? 0.10 : 0));
-            branch(branches, fork, [cx, cy, cz], h * (0.022 - lobe * 0.002));
-            blooms.push({
-                position: [cx, cy, cz],
-                rotation: new THREE.Quaternion().setFromAxisAngle(normal, angle),
-                scale: [h * 0.31, h * 0.19, h * (0.24 + 0.018 * (lobe % 3))],
-                tint: palette[(i * 3 + lobe * 2) % palette.length]
+const bloomBough = new THREE.IcosahedronGeometry(1, 1);
+const bloomTip = new THREE.IcosahedronGeometry(1, 0);
+const fallenPetal = new THREE.CircleGeometry(1, 5).rotateX(-Math.PI / 2);
+
+function buildCherryGrove(scene, heightAt, name, trees, palette, seed) {
+    const grove = new THREE.Group();
+    grove.name = name;
+    const random = seededRandom(seed);
+    const branches = [], boughs = [], tips = [], petals = [];
+    const yaw = angle => new THREE.Quaternion().setFromAxisAngle(normal, angle);
+    const tint = () => palette[Math.floor(random() * palette.length)];
+    for (const [x, z, h] of trees) {
+        const y = heightAt(x, z);
+        const facing = random() * Math.PI * 2;
+        const trunk = [x + Math.cos(facing) * h * 0.04, y + h * 0.23, z + Math.sin(facing) * h * 0.04];
+        const fork = [x + Math.cos(facing) * h * 0.08, y + h * (0.37 + random() * 0.08), z + Math.sin(facing) * h * 0.08];
+        branch(branches, [x, y - 0.18, z], trunk, h * 0.055);
+        branch(branches, trunk, fork, h * 0.038);
+        for (let root = 0; root < 3; root++) {
+            const angle = facing + root * Math.PI * 2 / 3;
+            const rx = x + Math.cos(angle) * h * 0.12;
+            const rz = z + Math.sin(angle) * h * 0.12;
+            branch(branches, [rx, heightAt(rx, rz) - 0.025, rz], [x, y + h * 0.09, z], h * 0.027);
+        }
+
+        for (let limb = 0; limb < 5; limb++) {
+            const angle = facing + limb * Math.PI * 2 / 5 + (random() - 0.5) * 0.58;
+            const dx = Math.cos(angle), dz = Math.sin(angle);
+            const reach = 0.23 + random() * 0.23;
+            const limbY = 0.67 + random() * 0.15;
+            const elbow = [fork[0] + dx * h * reach * 0.48, y + h * limbY * 0.82, fork[2] + dz * h * reach * 0.48];
+            const crown = [fork[0] + dx * h * reach, y + h * limbY, fork[2] + dz * h * reach];
+            branch(branches, fork, elbow, h * (0.023 + random() * 0.007));
+            branch(branches, elbow, crown, h * 0.015);
+            for (const swing of [-0.73, 0.12, 0.78]) {
+                const a = angle + swing;
+                const extent = h * (0.10 + random() * 0.10);
+                const top = [crown[0] + Math.cos(a) * extent, crown[1] + h * (random() - 0.22) * 0.24, crown[2] + Math.sin(a) * extent];
+                branch(branches, elbow, top, h * 0.007);
+                boughs.push({
+                    position: top, rotation: yaw(a),
+                    scale: [h * (0.16 + random() * 0.09), h * (0.084 + random() * 0.048), h * (0.13 + random() * 0.08)],
+                    tint: tint()
+                });
+                for (let tip = 0; tip < 3; tip++) {
+                    const radius = h * (0.064 + random() * 0.065);
+                    const azimuth = random() * 2 * Math.PI;
+                    tips.push({
+                        position: [top[0] + Math.cos(azimuth) * radius * 1.25, top[1] + radius * 0.55, top[2] + Math.sin(azimuth) * radius * 1.25],
+                        rotation: yaw(azimuth), scale: [radius * 1.2, radius * 0.65, radius],
+                        tint: tint()
+                    });
+                }
+            }
+        }
+        // A few uneven patches of fallen blossom stay tight to the local grade.
+        for (let i = 0; i < 96; i++) {
+            const angle = random() * Math.PI * 2;
+            const radius = h * 0.40 * Math.sqrt(random());
+            const px = x + Math.cos(angle) * radius;
+            const pz = z + Math.sin(angle) * radius;
+            const size = 0.025 + random() * 0.034;
+            petals.push({
+                position: [px, heightAt(px, pz) + 0.071, pz],
+                rotation: yaw(angle), scale: [size, 1, size * 0.66],
+                tint: tint()
             });
         }
     }
-    instances(grove, unitBranch, 0x625046, branches);
-    instances(grove, canopy, 0xffffff, blooms);
+    instances(grove, unitBranch, 0x574036, branches);
+    instances(grove, bloomBough, 0xffffff, boughs);
+    instances(grove, bloomTip, 0xffffff, tips, false);
+    instances(grove, fallenPetal, 0xffffff, petals, false);
     scene.add(grove);
 }
+
+export function buildQuadCanopy(scene, heightAt) {
+    buildCherryGrove(scene, heightAt, "The Quad · Yoshino cherries", cherryTrees,
+        [0xf3bfcd, 0xf4d2db, 0xf8dce3, 0xfaf0ed, 0xeab0c2], 210729);
+}
+
+export function buildRainierCanopy(scene, heightAt) {
+    buildCherryGrove(scene, heightAt, "Rainier Vista · Kwanzan cherries", rainierGrove.slice(0, 5),
+        [0xea9ab6, 0xefb3c6, 0xf6c2d4, 0xffd9e8], 117330);
+    buildCherryGrove(scene, heightAt, "Rainier Vista · Shirofugen cherries", rainierGrove.slice(5),
+        [0xeebbc5, 0xf5d3db, 0xf9e3e4, 0xfaf0ed], 174892);
+    buildCherryGrove(scene, heightAt, "Rainier Vista · Akebono cherries", fountainGrove,
+        [0xedacc4, 0xf2c4d4, 0xf7d5e3, 0xfae5eb], 190637);
+}
+
+const evergreenTip = new THREE.CylinderGeometry(0.035, 1, 1, 7);
+
+export function buildCampusTreeBatches(scene, trees) {
+    const canopy = new THREE.Group();
+    canopy.name = "Campus trees · grounded branches and canopy";
+    const tiles = new Map();
+    const leafColors = [0x416c43, 0x4c7546, 0x59804c, 0x3e6843, 0x668650];
+    const needles = [0x325840, 0x3b664a, 0x426f4e];
+    for (const { x, z, ground, bottom, top, width, depth, evergreen, replaceCrown } of trees) {
+        const key = `${Math.floor(x / 115)}:${Math.floor(z / 115)}`;
+        if (!tiles.has(key)) tiles.set(key, { trunks: [], crowns: [], firs: [] });
+        const { trunks, crowns, firs } = tiles.get(key);
+        const random = seededRandom(Math.round(x * 1742 + z * 14019));
+        const spread = Math.max(width, depth) / 2;
+        const height = top - bottom;
+        const radius = THREE.MathUtils.clamp(spread * 0.085, 0.17, 0.56);
+        const crotch = bottom + height * (evergreen ? 0.11 : 0.26);
+        const heading = random() * Math.PI * 2;
+        const skew = spread * (evergreen ? 0.028 : 0.10);
+        const apex = [x + Math.cos(heading) * skew, crotch, z + Math.sin(heading) * skew];
+        branch(trunks, [x, ground - 0.23, z], apex, radius);
+        if (!replaceCrown) continue;
+
+        if (evergreen) {
+            for (const [base, tip, flare] of [[0.02, 0.66, 1], [0.27, 0.82, 0.75], [0.54, 1, 0.52]]) {
+                const angle = heading + base * 5.0;
+                firs.push({
+                    position: [x + Math.cos(angle) * skew, bottom + height * (base + tip) / 2, z + Math.sin(angle) * skew],
+                    rotation: new THREE.Quaternion().setFromAxisAngle(normal, angle),
+                    scale: [width * flare * 0.5, height * (tip - base), depth * flare * 0.5],
+                    tint: needles[Math.floor(random() * needles.length)]
+                });
+            }
+            continue;
+        }
+
+        const colorIndex = Math.floor(random() * leafColors.length);
+        const crown = (cx, cy, cz, sx, sy, sz, angle, color) => {
+            crowns.push({
+                position: [cx, cy, cz],
+                rotation: new THREE.Quaternion().setFromAxisAngle(normal, angle),
+                scale: [sx, sy, sz],
+                tint: leafColors[color % leafColors.length]
+            });
+        };
+        crown(x, bottom + height * 0.64, z, width * 0.32, height * 0.36, depth * 0.34, heading, colorIndex);
+        for (let arm = 0; arm < 5; arm++) {
+            const angle = heading + arm * Math.PI * 2 / 5 + (random() - 0.5) * 0.47;
+            const reach = 0.21 + random() * 0.10;
+            const cx = x + Math.cos(angle) * reach * width;
+            const cz = z + Math.sin(angle) * reach * depth;
+            const cy = bottom + height * (0.36 + random() * 0.27);
+            branch(trunks, apex, [cx, cy, cz], radius * (0.36 + random() * 0.19));
+            crown(cx, cy, cz, width * 0.24, height * 0.26, depth * 0.23, angle, colorIndex + arm % 2);
+        }
+    }
+
+    for (const { trunks, crowns, firs } of tiles.values()) {
+        instances(canopy, unitBranch, 0x695242, trunks);
+        if (crowns.length) instances(canopy, bloomBough, 0xffffff, crowns);
+        if (firs.length) instances(canopy, evergreenTip, 0xffffff, firs);
+    }
+    scene.add(canopy);
+}
+
+// Lawrence Halprin's three banks around the central geyser. The radii and
+// nozzle counts are approximate. The spray uses these same anchor points.
+export const drumhellerJetBanks = [
+    { count: 1, radius: 0, rise: 14.8, spread: 0.6, angle: 0, base: 0.18 },
+    { count: 8, radius: 2.4, rise: 7.4, spread: 3.2, angle: 0.11, base: 0.12 },
+    { count: 12, radius: 4.6, rise: 5.1, spread: 4.3, angle: 0.23, base: 0.10 },
+    { count: 16, radius: 7.1, rise: 3.3, spread: 5.5, angle: 0.07, base: 0.10 }
+];
 
 export function buildFountainRim(scene, center) {
     const basin = new THREE.Group();
     basin.name = "Drumheller Fountain · coping and basin";
     basin.position.copy(center);
-    // The mapped basin is roughly 59 m across, with a broad segmented coping ring.
+    // The inside lip overlaps the mapped water edge and the outer footing
+    // extends into the surrounding grade. Both are visible at walking height.
     const profile = [
-        [28.88, -0.24], [28.88, 0.35], [29.02, 0.53], [29.33, 0.55],
-        [29.54, 0.37], [29.54, -0.27]
+        [31.09, -0.35], [31.09, 0.20], [30.86, 0.32], [30.59, 0.34],
+        [30.59, 0.43], [30.51, 0.52], [30.36, 0.58], [29.08, 0.58],
+        [28.96, 0.52], [28.89, 0.39], [28.89, -0.26]
     ].map(([r, y]) => new THREE.Vector2(r, y));
     const coping = new THREE.Mesh(
-        new THREE.LatheGeometry(profile, 112),
-        new THREE.MeshStandardMaterial({ color: 0xb5ab97, roughness: 0.91, side: THREE.DoubleSide })
+        new THREE.LatheGeometry(profile, 144),
+        applySurfaceFinish(new THREE.MeshStandardMaterial({
+            color: 0xbdb5a4, roughness: 0.92
+        }), "Stone")
     );
     coping.receiveShadow = true;
-    coping.castShadow = true;
     basin.add(coping);
     const joints = [];
     for (let i = 0; i < 112; i++) {
-        const angle = i / 112 * Math.PI * 2;
+        const angle = i * Math.PI * 2 / 112;
         joints.push({
-            position: [Math.cos(angle) * 29.19, 0.546, Math.sin(angle) * 29.19],
+            position: [Math.cos(angle) * 29.72, 0.579, Math.sin(angle) * 29.72],
             rotation: new THREE.Quaternion().setFromAxisAngle(normal, -angle),
-            scale: [0.42, 0.014, 0.044]
+            scale: [1.27, 0.013, 0.028]
         });
     }
-    instances(basin, unitBox, 0x857e71, joints, false);
+    instances(basin, unitBox, 0x938b7c, joints, false);
+    const heads = [];
+    for (const bank of drumhellerJetBanks) {
+        for (let i = 0; i < bank.count; i++) {
+            const angle = bank.angle + i * Math.PI * 2 / bank.count;
+            const diameter = bank.radius === 0 ? 0.42 : 0.18;
+            heads.push({
+                position: [Math.cos(angle) * bank.radius, bank.base / 2, Math.sin(angle) * bank.radius],
+                scale: [diameter, bank.base, diameter]
+            });
+        }
+    }
+    instances(basin, new THREE.CylinderGeometry(0.38, 0.52, 1, 10), 0x615947, heads, false);
     scene.add(basin);
+}
+
+// Flowerbeds outside the circular walk, traced from OpenStreetMap ways
+// 1491155051–1491155056 and projected to the campus coordinates.
+const fountainBeds = [
+    [[86.3, 187.1], [87.4, 187.2], [90.1, 192.3], [86.6, 195.8], [83.6, 199.7],
+        [81.1, 203.9], [79.2, 208.5], [78.0, 213.2], [77.3, 218.1], [77.4, 223.0],
+        [78.1, 227.9], [73.2, 230.3], [60.1, 203.2], [59.9, 201.4], [61.4, 199.1]],
+    [[94.1, 273.7], [95.7, 274.8], [111.8, 267.2], [106.5, 256.3], [101.8, 255.1],
+        [97.5, 253.2], [93.3, 250.7], [89.6, 247.8], [86.2, 244.4], [81.1, 246.9]],
+    [[121.5, 262.9], [117.7, 264.7], [114.0, 256.9], [117.3, 256.9], [120.8, 256.6],
+        [122.5, 260.2], [122.5, 261.7]],
+    [[144.4, 252.0], [148.3, 250.2], [144.6, 242.4], [142.5, 244.9], [140.0, 247.4],
+        [141.7, 251.0], [142.9, 252.0]],
+    [[170.0, 237.5], [170.2, 238.5], [169.5, 239.8], [153.9, 247.3], [148.6, 236.4],
+        [150.5, 231.9], [151.8, 227.4], [152.5, 222.6], [152.5, 217.9], [151.9, 213.1], [157.0, 210.7]],
+    [[106.9, 177.3], [106.3, 178.1], [108.7, 183.4], [113.6, 182.9], [118.5, 183.0],
+        [123.4, 183.7], [128.1, 185.1], [132.6, 187.0], [136.8, 189.6], [140.6, 192.7],
+        [144.0, 196.3], [148.9, 193.9], [135.9, 166.9], [133.7, 165.2], [131.9, 165.3]]
+];
+
+// The 4 m concrete loop follows OpenStreetMap way 4708368 outside the coping.
+const fountainWalk = [
+    [123.0, 187.8], [118.2, 187.0], [113.3, 186.9], [108.5, 187.5], [103.9, 188.8],
+    [99.4, 190.8], [95.2, 193.5], [91.4, 196.9], [88.1, 200.8], [85.5, 205.1],
+    [83.6, 209.8], [82.4, 214.7], [82.1, 219.8], [82.4, 224.8], [83.6, 229.8],
+    [85.5, 234.5], [88.1, 238.8], [91.4, 242.7], [95.2, 246.1], [99.5, 248.8],
+    [104.1, 250.9], [109.1, 252.2], [114.4, 252.8], [119.7, 252.4], [124.9, 251.3],
+    [129.9, 249.3], [134.5, 246.5], [138.5, 243.1], [142.0, 239.0], [144.7, 234.5],
+    [146.6, 229.8], [147.8, 225.0], [148.2, 220.0], [147.8, 215.0], [146.7, 210.1],
+    [144.9, 205.5], [142.5, 201.3], [139.5, 197.5], [135.9, 194.2], [132.0, 191.4],
+    [127.6, 189.3]
+];
+
+function fountainWalkBoundary(offset) {
+    return fountainWalk.map(([x, z], i) => {
+        const previous = fountainWalk[(i + fountainWalk.length - 1) % fountainWalk.length];
+        const next = fountainWalk[(i + 1) % fountainWalk.length];
+        const dx = next[0] - previous[0], dz = next[1] - previous[1];
+        const distance = offset / Math.hypot(dx, dz);
+        return [x - dz * distance, z + dx * distance];
+    });
+}
+
+function insideBed(x, z, boundary, clearance) {
+    let inside = false;
+    for (let i = 0; i < boundary.length; i++) {
+        const [ax, az] = boundary[i];
+        const [bx, bz] = boundary[(i + 1) % boundary.length];
+        const dx = bx - ax, dz = bz - az;
+        const at = THREE.MathUtils.clamp(((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz), 0, 1);
+        if (Math.hypot(x - ax - at * dx, z - az - at * dz) < clearance) return false;
+        if ((az > z) !== (bz > z) && x < ax + dx * (z - az) / dz) inside = !inside;
+    }
+    return inside;
+}
+
+export function buildFountainGardens(scene, heightAt) {
+    const gardens = new THREE.Group();
+    gardens.name = "Drumheller Fountain · rose gardens";
+    const soil = applySurfaceFinish(new THREE.MeshStandardMaterial({ color: 0x685243, roughness: 1 }), "Ground");
+    const walkHeight = (x, z) => {
+        const dx = x - 114.21, dz = z - 220.07;
+        const radius = Math.hypot(dx, dz);
+        const outer = heightAt(114.21 + dx * 36 / radius, 220.07 + dz * 36 / radius);
+        // The raster reads the coping around the inner edge of this path.
+        // Grade from its base to the surrounding path instead of tracing its top.
+        return THREE.MathUtils.lerp(38.30, outer, THREE.MathUtils.smoothstep(radius, 31.2, 34.8)) + 0.065;
+    };
+    const walk = new THREE.Mesh(
+        pavingSurface([fountainWalkBoundary(2), fountainWalkBoundary(-2)], walkHeight, 2),
+        applySurfaceFinish(new THREE.MeshStandardMaterial({ color: 0xc2b8a7, roughness: 0.96 }), "Walk")
+    );
+    walk.receiveShadow = true;
+    gardens.add(walk);
+    const plantings = [], roses = [];
+    const foliage = [0x365136, 0x486440, 0x507345, 0x617747];
+    const blooms = [0xce6b86, 0xe6a4ac, 0xefc077, 0xcd525d, 0xf2d9bd];
+    const random = seededRandom(8097377);
+
+    for (const boundary of fountainBeds) {
+        const bed = new THREE.Mesh(pavingSurface([boundary], (x, z) => heightAt(x, z) + 0.057, 3), soil);
+        bed.receiveShadow = true;
+        gardens.add(bed);
+
+        const xRange = boundary.map(point => point[0]);
+        const zRange = boundary.map(point => point[1]);
+        const minX = Math.min(...xRange), maxX = Math.max(...xRange);
+        const minZ = Math.min(...zRange), maxZ = Math.max(...zRange);
+        const step = 1.64;
+        for (let x = minX; x < maxX; x += step) {
+            for (let z = minZ; z < maxZ; z += step) {
+                const px = x + random() * step * 0.45;
+                const pz = z + random() * step * 0.45;
+                if (!insideBed(px, pz, boundary, 0.60)) continue;
+                const ground = heightAt(px, pz) + 0.08;
+                const h = 0.24 + random() * 0.20;
+                const bloom = blooms[Math.floor(random() * blooms.length)];
+                for (let lobe = 0; lobe < 4; lobe++) {
+                    const a = random() * Math.PI * 2;
+                    const size = 0.21 + random() * 0.16;
+                    const ox = px + Math.cos(a) * size * 0.62;
+                    const oz = pz + Math.sin(a) * size * 0.62;
+                    const y = ground + h * (0.69 + random() * 0.38);
+                    plantings.push({
+                        position: [ox, y, oz],
+                        rotation: new THREE.Quaternion().setFromAxisAngle(normal, a),
+                        scale: [size, h * 0.93, size * 0.82],
+                        tint: foliage[Math.floor(random() * foliage.length)]
+                    });
+                    if (random() < 0.28) continue;
+                    roses.push({
+                        position: [ox, y + h * 0.85, oz],
+                        scale: [0.055 + random() * 0.040, 0.053, 0.071],
+                        tint: bloom
+                    });
+                }
+            }
+        }
+    }
+    instances(gardens, bloomTip, 0xffffff, plantings);
+    instances(gardens, bloomTip, 0xffffff, roses, false);
+    scene.add(gardens);
 }
 
 export function buildStadiumField(scene, elevation) {
@@ -296,42 +590,9 @@ export function buildStadiumField(scene, elevation) {
     scene.add(field);
 }
 
-// Plaza-facing plane of the thirteen Reading Room windows, measured against
-// the existing mesh. The arch silhouette is already in the base model.
-export function buildSuzzalloTracery(scene) {
-    const facade = new THREE.Group();
-    facade.name = "Suzzallo Library · Reading Room tracery";
-    const muntins = [];
-    const stone = [];
-    const along = new THREE.Vector3(-0.181, 0, 0.983).normalize();
-    const outward = new THREE.Vector3(-along.z, 0, along.x);
-    const rotation = new THREE.Quaternion().setFromAxisAngle(normal, Math.atan2(-along.z, along.x));
-    for (let i = 0; i < 13; i++) {
-        const center = new THREE.Vector3(52.88 - 0.858 * i, 60.39, -35.13 + 4.619 * i);
-        center.addScaledVector(outward, 0.075);
-        for (const x of [-0.86, 0, 0.86]) {
-            const height = x === 0 ? 13.75 : 11.6;
-            const point = center.clone().addScaledVector(along, x);
-            point.y += height / 2;
-            muntins.push({ position: point.toArray(), rotation, scale: [0.075, height, 0.09] });
-        }
-        for (const height of [1.48, 4.43, 7.39, 10.35]) {
-            const point = center.clone();
-            point.y += height;
-            muntins.push({ position: point.toArray(), rotation, scale: [3.31, 0.063, 0.07] });
-        }
-        const sill = center.clone().addScaledVector(outward, 0.28);
-        sill.y -= 0.08;
-        stone.push({ position: sill.toArray(), rotation, scale: [3.72, 0.18, 0.52] });
-    }
-    instances(facade, unitBox, 0xada58d, muntins, false);
-    instances(facade, unitBox, 0xc5b397, stone);
-    scene.add(facade);
-}
-
 export const librarySteps = {
-    x: 38.97, z: -7.90, base: 48.172, run: 4.5,
-    rise: 0.16, count: 14, bottomWidth: 24.4, topWidth: 21.6
+    x: 38.97, z: -7.90, base: 48.22, run: 4.5,
+    rise: 0.155, count: 8, bottomWidth: 18.6, topWidth: 15.6
 };
 const enter = new THREE.Vector3(0.9859, 0, 0.1673).normalize();
 const across = new THREE.Vector3(-enter.z, 0, enter.x);
@@ -400,104 +661,8 @@ export function drawCampusSurfaces(ctx, surfaces, grid) {
     }
 }
 
-// The contextual city blocks sit outside the playable boundary. Their OSM
-// outlines are triangulated by tile, with simple facade and roof surfaces.
-export function buildCampusContext(scene, data, heightAt, collisionAt) {
-    const [minX, minZ, step, width, height, encoded] = data.terrain;
-    const bytes = Uint8Array.from(atob(encoded), ch => ch.charCodeAt(0));
-    const elevations = new DataView(bytes.buffer);
-    const terrain = [];
-    const offset = (i, j) => (j * width + i) * 2;
-    for (let j = 0; j < height; j++) {
-        for (let i = 0; i < width; i++) {
-            const x = minX + i * step, z = minZ + j * step;
-            const nearWestEdge = Math.abs(x + 460);
-            const nearNorthEdge = Math.abs(z + 530);
-            const seam = 1 - Math.min(1, Math.min(nearWestEdge, nearNorthEdge) / 85);
-            let y = elevations.getInt16(offset(i, j), true) / 10;
-            if (z >= -565 && x >= -485) y = Math.min(y, heightAt(x, z) - 0.65);
-            else if (seam > 0 && (x >= -490 || z >= -590)) y = THREE.MathUtils.lerp(y, heightAt(x, z) - 0.65, seam * 0.66);
-            terrain.push(x, y, z);
-        }
-    }
-    const indices = [];
-    for (let j = 0; j < height - 1; j++) {
-        for (let i = 0; i < width - 1; i++) {
-            const x = minX + i * step, z = minZ + j * step;
-            // Overlap the ragged edge of the detailed terrain below its surface.
-            // A flush join leaves sky-colored slivers where the base mesh tapers.
-            if (x > -425 && z > -492) continue;
-            const k = j * width + i;
-            indices.push(k, k + width, k + 1, k + 1, k + width, k + width + 1);
-        }
-    }
-    const relief = new THREE.BufferGeometry();
-    relief.setAttribute("position", new THREE.Float32BufferAttribute(terrain, 3));
-    relief.setIndex(indices);
-    relief.computeVertexNormals();
-    const land = new THREE.Mesh(relief, applySurfaceFinish(
-        new THREE.MeshStandardMaterial({ color: 0x7d8a66, roughness: 1 }), "Ground"));
-    land.name = "University District · 3DEP terrain";
-    scene.add(land);
-
-    const groups = new Map();
-    const walls = [0x967a6b, 0xa49583, 0x958d7c, 0x9a8777, 0x8f9591];
-    const roofs = [0x65706c, 0x777a73, 0x75736c, 0x8b8176, 0x687477];
-    data.buildings.forEach(([y, h, boundaries], i) => {
-        const outer = boundaries[0];
-        // Some campus-owned buildings are already modeled on the boundary.
-        if (outer.some(([x, z]) => {
-            const flags = collisionAt(x, z);
-            return flags !== 3 && flags !== 0;
-        })) return;
-        const key = Math.floor(outer[0][0] / 170) + ":" + Math.floor(outer[0][1] / 170);
-        if (!groups.has(key)) groups.set(key, { positions: [], colors: [] });
-        const { positions, colors } = groups.get(key);
-        const rings = boundaries.map(ring => ring.map(([x, z]) => new THREE.Vector2(x, z)));
-        const triangles = THREE.ShapeUtils.triangulateShape(rings[0], rings.slice(1));
-        const points = rings.flat();
-        const [sampleX, sampleZ] = outer[0];
-        const outsideHeightGrid = sampleX < -450 || sampleZ < -500;
-        const base = outsideHeightGrid ? y : Math.min(y, heightAt(sampleX, sampleZ));
-        const top = y + h;
-        const wall = new THREE.Color(walls[i % walls.length]);
-        const roof = new THREE.Color(roofs[i % roofs.length]);
-        const vertex = (point, height, color) => {
-            positions.push(point.x, height, point.y);
-            colors.push(color.r, color.g, color.b);
-        };
-        for (const [a, b, c] of triangles) {
-            vertex(points[a], top, roof);
-            vertex(points[c], top, roof);
-            vertex(points[b], top, roof);
-        }
-        for (const ring of rings) {
-            for (let j = 0; j < ring.length; j++) {
-                const a = ring[j], b = ring[(j + 1) % ring.length];
-                vertex(a, base - 4, wall);
-                vertex(a, top, wall);
-                vertex(b, top, wall);
-                vertex(a, base - 4, wall);
-                vertex(b, top, wall);
-                vertex(b, base - 4, wall);
-            }
-        }
-    });
-    const material = new THREE.MeshStandardMaterial({ vertexColors: true, flatShading: true, side: THREE.DoubleSide, roughness: 0.94 });
-    const context = new THREE.Group();
-    context.name = "University District · background building footprints";
-    for (const { positions, colors } of groups.values()) {
-        const geometry = new THREE.BufferGeometry();
-        geometry.setAttribute("position", new THREE.Float32BufferAttribute(positions, 3));
-        geometry.setAttribute("color", new THREE.Float32BufferAttribute(colors, 3));
-        const mesh = new THREE.Mesh(geometry, material);
-        context.add(mesh);
-    }
-    scene.add(context);
-}
-
 // Red Square pedestrian boundary and monument islands, OSM relation 7779519.
-const plazaRings = [
+export const plazaRings = [
     [
         [7.92, 40.04], [7.72, 41.24], [-37.96, 33.53], [-53.25, 30.94], [-65.75, 30.26],
         [-65.78, -3.44], [-65.79, -21.32], [-65.79, -28.65], [-65.7, -34.77], [-61.17, -34.81],
@@ -560,7 +725,7 @@ export function pavingSurface(boundaries, heightAt, subdivisions) {
 }
 
 export function redSquareSurface(heightAt) {
-    return pavingSurface(plazaRings, heightAt, 4);
+    return pavingSurface(plazaRings, heightAt, 5);
 }
 
 export function libraryApronSurface(heightAt) {

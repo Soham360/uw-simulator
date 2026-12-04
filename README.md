@@ -13,18 +13,22 @@ Controls: WASD to move, Shift to run, Space to jump, drag to look around, scroll
 ## Credits
 
 - **Campus 3D model: [sd800/uw-3d-arch](https://github.com/sd800/uw-3d-arch)** by sd800 (live viewer: https://uw.arch.songming.org/). The buildings, terrain, roads, paths, trees and the Quad in this game come from that model. I did not make it. That repo has no license file, so it is not formally open source; it is used here with credit, and I will remove or replace it if the author asks. Per that project, its geometry is built from UW Facilities public GIS, OpenStreetMap contributors (ODbL) and USGS 3DEP elevation data.
-- **Inspiration: the Stanford Simulator** (https://stanfordsimulator.com/), a 3D campus you explore as a character. UW Simulator follows the same idea for UW.
+- **Inspiration: [Stanford Simulator](https://stanfordsimulator.com/) and [UIUC Simulator](https://uiucsimulator.com/)**. Stanford documents how it pairs GIS data with procedural buildings and hand-modeled landmarks. UIUC’s map data also includes paths, benches, trees, crossings and other details visible on foot. [Stanford campus toolkit](https://stanfordsimulator.com/world/) · [UIUC map data](https://uiucsimulator.com/assets/campus-BSCT9jpD.json)
+- **Fidelity reference.** Dawg Daze documents the use of USGS-derived elevation, photo references and individual landmark models. The terrain data and landmark geometry in this project come from independent sources. [Dawg Daze build notes](https://github.com/Phytonking/dawg-daze#how-it-is-built)
 - Rendered with [three.js](https://threejs.org/) (MIT).
 
 ## What I changed in the model
 
-- Used only the UW campus layers (the surrounding U District buildings are left out).
+- Used the UW campus layers for the detailed model, with a separate layer for the surrounding U District.
 - Merged everything by material, simplified the meshes and compressed them (meshopt) so the page loads fast: about 3.7 MB for the model instead of the 70+ MB original.
 - Dropped some tiny details (window frames, road markings, water foam) for performance.
-- Laid the paving, brick and lawn layers flat on the terrain and gave them a brick texture, so Red Square is no longer faceted.
-- Built a ground height map and a collision map from the model, so the character walks up and down the real terrain and cannot walk through buildings or into the lake.
+- Draped mapped pavement, brick, and lawn outlines onto the same elevation surface used for walking and camera collision. Bridges, stair treads, and the stadium turf use their own surfaces.
 
-The model is an approximate exterior study, not an official or surveyed one. Heights and fine details are approximate.
+## Measured terrain and buildings
+
+The campus ground uses the 2021 USGS King County bare-earth LiDAR survey. The native roughly 46 cm raster is sampled on a 2 m grid in the simulator's local UTM coordinates, with elevation in NAVD88 meters. The terrain mesh and walking sampler share the same triangle interpolation. Broad grades use measured data. Narrow steps, covered entrances, and retaining edges are modeled from local elevation samples and where possible photographs. The source tiles, checksums, and packing command are recorded in the terrain metadata. [USGS survey metadata](https://www.fisheries.noaa.gov/inport/item/78465) · [Terrain metadata](assets/terrain-lidar.json) · [Packing script](scripts/pack-terrain-lidar.py)
+
+Roof elevations for 22 matched buildings use the 2021 LiDAR surface raster, UW footprints, and Seattle building outlines and stereo apex data where available. Suzzallo's west front and the selected Mary Gates and Guggenheim elevations use separately modeled rooflines, entrances, and windows. Exterior details on many other buildings use the simplified base model. [UW Facilities GIS](https://facilities.uw.edu/catalog/gis-maps) · [Seattle 2023 outlines](https://catalog.data.gov/dataset/building-outlines-2023) · [Seattle 2015 stereo data](https://catalog.data.gov/dataset/building-outlines-2015)
 
 ## Campus art and reference checks
 
@@ -32,16 +36,22 @@ The [full campus model](https://uw.arch.songming.org/) and its [aerial, Suzzallo
 
 | Area | In the simulator |
 | --- | --- |
-| Red Square and Suzzallo | The plaza has muted brick, narrow stone bands, and continuous shallow steps in front of Kane Hall’s recessed bays. The library has a distinct entry flight and tracery across all thirteen Reading Room windows. |
-| The Quad | The mapped Yoshino locations drive 29 individually branched, faceted trees around the campus paths. |
-| Rainier Vista | Drumheller's basin has segmented coping, concentric ripples, a central plume and arcing jets. |
-| Husky Stadium | Turf, yard lines, hash marks and end zones follow the mapped playing-field center and orientation. |
-| Campus edges | Simplified U District building footprints and terrain provide context beyond the walkable boundaries. |
+| Red Square and Suzzallo | The brick plaza and Kane steps meet the measured grade. Suzzallo's west front has the steep green roof, sandstone pinnacles, 35 ft Reading Room windows, carved tracery, and three entrance gables seen from the square. |
+| The Quad | The 29 mapped Yoshino trees have spreading branches and clustered spring blossoms around the brick walks. |
+| Rainier Vista | Drumheller’s basin sits at measured ground level with segmented coping and four jet groups. The photo-referenced Mary Gates and Guggenheim façades have distinct roof profiles and entrances. |
+| Denny Hall | Sandstone bands, a clock face, window surrounds and porch arch trim follow the modeled façade. |
+| Husky Stadium | The field and lower bowl are set to the measured sunken field level of about 9.9 m NAVD88. The mapped field position, north and south cantilever roofs, and upper stands frame the bowl. |
+| Campus paths | Mapped benches, bollards and pedestrian lamps sit at terrain height along the walks. |
+| Campus edges | 3DEP terrain closes gaps under the U District and the Union Bay wetlands. Streets, sidewalks, street trees, building outlines and a continuous shoreline extend beyond the detailed campus mesh. |
 | Minimap | Roads, paths, lawns, courts, plaza and water come from the scene geometry. Building silhouettes come from the collision grid, and tree crowns mark the wooded areas and the Quad. |
 
 The [Apple Maps satellite view of UW](https://maps.apple.com/?ll=47.6553,-122.3077&t=k&z=17) was also checked in 3D. Red Square reads as an open brick plaza west of Suzzallo, the Quad has tree rows around its diagonal walks, and Drumheller is a dark circular basin with a light rim. The minimap uses the simulator’s own geometry and mapped trees to preserve those landmarks and sightlines. The [UW ground-level Red Square panorama](https://tour.concept3d.com/share/T_MRB88GI/stop/5) was used to check the brick, concrete treads, and Kane Hall façade.
 
-Additional geographic sources are the [UW Facilities public GIS inventory](https://facilities.uw.edu/catalog/gis-maps) for Quad trees, [OpenStreetMap contributors](https://www.openstreetmap.org/copyright) for the [Red Square boundary](https://www.openstreetmap.org/relation/7779519), [stadium field](https://www.openstreetmap.org/way/235758229) and neighborhood outlines, and [USGS 3DEP](https://www.usgs.gov/3d-elevation-program) for background terrain. The neighborhood footprints and elevation raster were obtained through the source model's published geographic inputs. Building heights outside campus and small architectural details are approximate.
+Additional geographic sources include the UW Facilities inventory for campus trees and furniture, Seattle’s street-tree inventory, USGS 3DEP for terrain, and OpenStreetMap for streets, neighborhood buildings, lamps, gardens and the shoreline. Fixtures, the Rainier skyline, exterior heights and fine architectural details are modeled approximations. [UW Facilities GIS](https://facilities.uw.edu/catalog/gis-maps) · [Seattle street trees](https://services.arcgis.com/ZOyb2t4B0UYuYNYH/arcgis/rest/services/SDOT_Trees_CDL/FeatureServer/0) · [USGS 3DEP](https://www.usgs.gov/3d-elevation-program) · [OpenStreetMap contributors](https://www.openstreetmap.org/copyright)
+
+Landmark references include UW’s flowering cherry map, the Society of Architectural Historians’ account of the Drumheller fountain, UW’s Denny Hall entrance photo, and UW Facilities’ historic assessment of Husky Stadium. [Cherry tree map](https://www.washington.edu/cherryblossoms/campus-map-of-cherry-trees/) · [Drumheller Fountain](https://sah-archipedia.org/buildings/WA-01-033-0085-06) · [Denny Hall](https://www.washington.edu/admin/ada/denny.htm) · [Husky Stadium assessment](https://facilities.uw.edu/files/media/husky-stadium-hra.pdf#page=11)
+
+The remodeled elevations were checked against UW's Suzzallo restoration photos, the Mary Gates Hall renovation architect's exterior photographs, and UW Aeronautics & Astronautics’ Guggenheim Hall exterior. Board dimensions come from UW Athletics. [Suzzallo](https://magazine.washington.edu/feature/iconic-suzzallo-library-undergoes-21-5-million-seismic-improvement-and-restoration-project/) · [Mary Gates Hall](https://www.hartmancox.com/mary-gates-hall-university-of-washington) · [Guggenheim Hall](https://www.aa.washington.edu/files/news/Highflight/Highflight_08A.pdf#page=1) · [Husky Stadium video board](https://gohuskies.com/sports/2016/5/23/retake-montlake-day-05)
 
 ## Screenshots from earlier versions
 

@@ -99,23 +99,26 @@
         display: flex;
         align-items: center;
         justify-content: center;
+        overflow-y: auto;
         background: linear-gradient(
             110deg,
-            rgba(25, 12, 48, 0.91),
-            rgba(40, 20, 65, 0.38)
+            rgba(25, 12, 48, 0.83),
+            rgba(40, 20, 65, 0.31)
         );
-        backdrop-filter: blur(3px);
+        backdrop-filter: blur(1px);
     }
 
     .title-content {
         width: min(650px, 90vw);
+        margin: auto;
+        padding: 16px 0;
         text-align: center;
     }
 
     .university-mark {
         font-family: Georgia, serif;
         font-weight: 900;
-        font-size: 110px;
+        font-size: clamp(54px, 13vh, 110px);
         line-height: 1;
         color: var(--light-gold);
         text-shadow: 0 5px 0 #24123d;
@@ -363,11 +366,14 @@
 
     .map-caption {
         display: flex;
-        justify-content: space-between;
+        justify-content: flex-end;
         font-size: 10px;
-        letter-spacing: 1px;
-        color: #ffffff99;
-        margin: 9px 3px 2px;
+        margin: 5px 3px 2px;
+    }
+
+    .map-caption a {
+        color: #ffffffb5;
+        pointer-events: auto;
     }
 
     #location {
@@ -612,7 +618,7 @@
         }
     }
 
-    @media (max-height: 600px) {
+    @media (max-height: 700px) {
         .university-mark {
             font-size: 55px;
         }
@@ -634,7 +640,7 @@
         }
 
         #title-screen h1 {
-            font-size: 48px;
+            font-size: clamp(40px, 8vw, 65px);
         }
     }
 </style>
@@ -758,8 +764,7 @@
     <div id="map-panel" class="glass">
         <canvas id="minimap" width="396" height="396"></canvas>
         <div class="map-caption">
-            <span>CAMPUS MAP</span>
-            <span>▲ N</span>
+            <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">© OpenStreetMap</a>
         </div>
     </div>
 
@@ -790,10 +795,19 @@
 <script type="module">
 import * as THREE from "three";
 import {
-    applySurfaceFinish, surfaceColor, cherryTrees, buildQuadCanopy, buildFountainRim,
-    buildStadiumField, buildSuzzalloTracery, libraryStairHeight, buildLibrarySteps,
-    drawCampusSurfaces, buildCampusContext, redSquareSurface, libraryApronSurface, pavingSurface
+    applySurfaceFinish, surfaceColor, cherryTrees, rainierCherries, buildQuadCanopy, buildRainierCanopy,
+    buildFountainRim, buildFountainGardens, buildStadiumField, librarySteps, libraryStairHeight, buildLibrarySteps,
+    drawCampusSurfaces, plazaRings, redSquareSurface, libraryApronSurface, pavingSurface, drumhellerJetBanks,
+    buildCampusTreeBatches
 } from "./campus-art.js";
+import { buildCampusContext } from "./campus-context.js";
+import { buildCampusFurniture } from "./campus-furniture.js";
+import { buildDennyDetails } from "./campus-denny.js";
+import { buildMeasuredTerrain, loadCampusTerrain } from "./campus-terrain.js";
+import { buildSuzzalloExterior } from "./campus-suzzallo.js";
+import { applyMeasuredBuildingHeights } from "./campus-massings.js";
+import { buildRainierBuildings } from "./campus-rainier-buildings.js";
+import { shoreline } from "./assets/shoreline.js";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { MeshoptDecoder } from "three/addons/libs/meshopt_decoder.module.js";
 
@@ -803,14 +817,14 @@ const PURPLE = 0x4b2e83;
 const GOLD = 0xb7a57a;
 
 const scene = new THREE.Scene();
-scene.background = new THREE.Color(0xc8dcd9);
-scene.fog = new THREE.FogExp2(0xc8dcd9, 0.00118);
+scene.background = new THREE.Color(0xc1d4df);
+scene.fog = new THREE.FogExp2(scene.background, 0.00106);
 
 const camera = new THREE.PerspectiveCamera(
-    60,
+    64,
     innerWidth / innerHeight,
-    0.3,
-    3500
+    0.4,
+    3000
 );
 
 let renderer;
@@ -854,9 +868,10 @@ const discovered = new Set();
 let running = false;
 let elapsed = 0;
 let toastTimer;
-let cameraYaw = -Math.PI / 2;
-let cameraPitch = 0.26;
-let cameraDistance = 8;
+const startingView = { yaw: -1.40, pitch: 0.16, distance: 9.5 };
+let cameraYaw = startingView.yaw;
+let cameraPitch = startingView.pitch;
+let cameraDistance = startingView.distance;
 let verticalVelocity = 0;
 let grounded = true;
 let touchRun = false;
@@ -888,13 +903,33 @@ const contextData = fetch("assets/campus-context.json").then(response => {
     console.warn("Background campus context could not be loaded", error);
     return null;
 });
-const GRID = await (await fetch("assets/3-grid.json")).json();
+const terrainRequest = loadCampusTerrain().catch(error => {
+    console.warn("LiDAR terrain could not be loaded. Using the original terrain.", error);
+    return null;
+});
+let measuredLand = null;
+async function requiredAsset(promise) {
+    try {
+        return await promise;
+    } catch (error) {
+        $("loading").innerHTML = "<h2>Campus could not load</h2><p>Reload the page to try again.</p>";
+        throw error;
+    }
+}
+
+const [GRID, gridBuffer, surveyedTerrain] = await requiredAsset(Promise.all([
+    fetch("assets/3-grid.json").then(response => {
+        if (!response.ok) throw new Error(`Campus grid HTTP ${response.status}`);
+        return response.json();
+    }),
+    loadGz("assets/2-grid.bin.gz"),
+    terrainRequest
+]));
 {
-    const buf = await loadGz("assets/2-grid.bin.gz");
     const n = GRID.w * GRID.h;
-    GRID.hi = new Int16Array(buf.slice(0, n * 2));
-    GRID.flags = new Uint8Array(buf, n * 2, n);
-    GRID.roof = new Uint8Array(buf, n * 3, n);
+    GRID.hi = new Int16Array(gridBuffer, 0, n);
+    GRID.flags = new Uint8Array(gridBuffer, n * 2, n);
+    GRID.roof = new Uint8Array(gridBuffer, n * 3, n);
 }
 $("loading-bar").style.width = "10%";
 let lift = true;
@@ -926,12 +961,12 @@ function Hb(x, z) {
     const h = ((a * (1 - tx) + b * tx) * (1 - tz) + (c * (1 - tx) + e * tx) * tz) / 10;
     return h;
 }
-const STEP_R = 0.1524; // 6 in riser
 // Kane/Odegaard back stairs on the grass slope behind (north of) Kane and Odegaard (OSM way 54029689):
-// walking up from the south end: FIRST steps, a flat landing about 5 ft, SECOND steps, then a top landing. 6 in risers. Starts at the local ground.
+// two flights with a landing, between the measured lower and upper paths.
 const WST_FIRST = 10, WST_SECOND = 15;
 const WST = { xa: -36.3, xb: -31.3, z1: -113.9, tread: 0.4, land: 1.524, top: 4.0, on: false, lo: null };
 WST.L = (WST_FIRST + WST_SECOND) * WST.tread + WST.land; // 11.52 m, the OSM footprint
+const STEP_R = surveyedTerrain ? 3.44 / (WST_FIRST + WST_SECOND) : 0.1524;
 function wstProfile(d) { // height above the flight's base at distance d north of the bottom edge
     const S = WST, a = WST_FIRST * S.tread, b = a + S.land;
     if (d < 0) return 0;
@@ -953,23 +988,59 @@ function westStairH(x, z, h, useTreads = true) {
     const S = WST, d = S.z1 - z;
     const dx = x < S.xa ? S.xa - x : (x > S.xb ? x - S.xb : 0);
     if (d < -0.01 || d > S.L + S.top + WST_RAMP || dx > WST_SKIRT) return h;
-    if (S.lo === null) S.lo = Hb((S.xa + S.xb) / 2, S.z1 + 0.5);
+    if (S.lo === null) S.lo = groundAt((S.xa + S.xb) / 2, S.z1 + 0.5);
     const lo = S.lo;
     if (dx === 0 && d <= S.L + S.top) return lo + (useTreads ? wstProfile(d) : wstRamp(d) - 0.15);
+    if (surveyedTerrain) return h;
     return Math.max(h, lo + wstRamp(d) - 0.5 * dx - (d <= S.L + S.top ? 0.1 : 0));
 }
+let campusContext = null;
+function groundAt(x, z) {
+    return campusContext?.groundAt(x, z) ?? surveyedTerrain?.sample(x, z) ?? Hb(x, z);
+}
+
+function terrainHeight(x, z) {
+    const ground = groundAt(x, z);
+    const apron = kaneApronHeight(x, z, ground);
+    const stair = WST.on ? westStairH(x, z, apron, false) : apron;
+    return libraryApproachHeight(x, z, kaneStairH(x, z, stair, false));
+}
+
+let bridgeHeightAt = () => undefined;
+let stadiumPlayingHeight = null;
 function H(x, z) {
-    let h = kaneApronHeight(x, z, Hb(x, z));
+    if (stadiumPlayingHeight !== null && insideStadiumField(x, z)) return stadiumPlayingHeight;
+    const ground = groundAt(x, z);
+    const raisedDeck = bridgeHeightAt(x, z);
+    let h = kaneApronHeight(x, z, Math.max(ground, raisedDeck ?? ground));
     h = kaneStairH(x, z, h);
     if (WST.on) h = westStairH(x, z, h);
-    return libraryStairHeight(x, z, h);
+    return libraryStairHeight(x, z, libraryApproachHeight(x, z, h));
+}
+
+// The source raster samples a ramp in front of Suzzallo. The visible stair
+// treads replace that ramp, so the surrounding terrain must stay below them.
+const libraryEntryAngle = Math.atan2(0.1673, 0.9859);
+const libraryDX = Math.cos(libraryEntryAngle), libraryDZ = Math.sin(libraryEntryAngle);
+const libraryApproachWidth = 13.7, libraryApproachStart = -4.5;
+function libraryApproachHeight(x, z, height) {
+    const dx = x - librarySteps.x, dz = z - librarySteps.z;
+    const depth = dx * libraryDX + dz * libraryDZ;
+    const across = Math.abs(-dx * libraryDZ + dz * libraryDX);
+    const { base, run, count, rise } = librarySteps;
+    if (depth < libraryApproachStart - 1 || depth > run + 0.5 || across > libraryApproachWidth + 1) return height;
+    const heightCap = base + THREE.MathUtils.clamp(depth / run, 0, 1) * count * rise;
+    const blend = (1 - THREE.MathUtils.smoothstep(across, libraryApproachWidth, libraryApproachWidth + 1))
+        * THREE.MathUtils.smoothstep(depth, libraryApproachStart - 1, libraryApproachStart)
+        * (1 - THREE.MathUtils.smoothstep(depth, run, run + 0.5));
+    return THREE.MathUtils.lerp(height, Math.min(height, heightCap), blend);
 }
 // Seven shallow treads climb from the plaza to Kane's brick apron.
-const KANE_STAIRS = { ox: 15.5, oz: -32.7, L: 52.5, lowEast: 48.54, lowWest: 48.39 };
-const KANE_EXT = { ox: -45.6, oz: -45.4, L: 7.7, lowEast: 48.48, lowWest: 48.52 };
+const KANE_STAIRS = { ox: 15.5, oz: -32.7, L: 52.5, lowEast: surveyedTerrain ? 47.85 : 48.54, lowWest: surveyedTerrain ? 47.58 : 48.39 };
+const KANE_EXT = { ox: -45.6, oz: -45.4, L: 7.7, lowEast: surveyedTerrain ? 47.59 : 48.48, lowWest: surveyedTerrain ? 47.65 : 48.52 };
 const KANE_ANGLE = Math.atan2(0.204, 0.979);
 const KANE_DX = Math.cos(KANE_ANGLE), KANE_DZ = Math.sin(KANE_ANGLE);
-const KANE_TREADS = 7, KANE_WIDTH = 4.4, KANE_RISE = 0.105;
+const KANE_TREADS = 7, KANE_WIDTH = 4.4, KANE_RISE = surveyedTerrain ? 0.144 : 0.105;
 
 const KANE_FACADE_ANGLE = Math.atan(0.509);
 const KANE_PIER_X = [-27.2, -23, -18.8, -14.6, -10.4, -6.2, -2, 2.2, 6.4, 10.4];
@@ -984,7 +1055,7 @@ const KANE_PASSAGE_CEILING = 55.05;
 
 const KANE_APRON_LOW_EDGE = 8;
 const KANE_APRON_LANDING = 0.9;
-const KANE_APRON_LANDING_HEIGHT = 50.64;
+const KANE_APRON_LANDING_HEIGHT = surveyedTerrain ? 48.92 : 50.64;
 const KANE_APRON_SIDE_BLEND = 1.25;
 
 function kaneApronPoint(along, out) {
@@ -1001,7 +1072,7 @@ function kaneApronHeight(x, z, ground) {
     if (out < 0 || out >= KANE_APRON_LOW_EDGE ||
         along < -KANE_APRON_SIDE_BLEND || along > kaneFacadeWidth + KANE_APRON_SIDE_BLEND) return ground;
 
-    const foot = Hb(...kaneApronPoint(along, KANE_APRON_LOW_EDGE));
+    const foot = groundAt(...kaneApronPoint(along, KANE_APRON_LOW_EDGE));
     const rise = THREE.MathUtils.smoothstep(KANE_APRON_LOW_EDGE - out, 0, KANE_APRON_LOW_EDGE - KANE_APRON_LANDING);
     const edge = Math.min(along, kaneFacadeWidth - along);
     const blend = THREE.MathUtils.smoothstep(edge, -KANE_APRON_SIDE_BLEND, 0);
@@ -1057,6 +1128,7 @@ function plazaPavingHeight(x, z) {
 }
 
 function flagAt(x, z) {
+    if (stadiumPlayingHeight !== null && insideStadiumField(x, z)) return 0;
     const c = cellAt(x, z);
     return c < 0 ? 3 : GRID.flags[c];
 }
@@ -1326,6 +1398,7 @@ function label(text, x, y, z, width = 15) {
         new THREE.SpriteMaterial({
             map: texture,
             transparent: true,
+            toneMapped: false,
             depthTest: true,
             depthWrite: false
         })
@@ -1374,13 +1447,13 @@ function landmark(name, x, z, radius, labelY, description, labelX = x, labelZ = 
    ========================================================= */
 
 const hemisphere = new THREE.HemisphereLight(
-    0xd8edff,
-    0x8d896f,
-    1.58
+    0xdfedff,
+    0xa19a80,
+    1.30
 );
 scene.add(hemisphere);
 
-const sunlight = new THREE.DirectionalLight(0xffe4bd, 2.05);
+const sunlight = new THREE.DirectionalLight(0xffedd6, 2.15);
 sunlight.position.set(-180, 240, -110);
 sunlight.castShadow = true;
 
@@ -1400,13 +1473,14 @@ scene.add(sunlight.target);
 // A directional backdrop keeps Rainier on the south-southeast sightline
 // as players move around campus. Its silhouette is an artistic approximation.
 const sky = new THREE.Mesh(
-    new THREE.SphereGeometry(2400, 28, 16),
+    new THREE.SphereGeometry(2250, 32, 20),
     new THREE.ShaderMaterial({
         side: THREE.BackSide,
         depthWrite: false,
         uniforms: {
             horizon: { value: scene.fog.color },
-            zenith: { value: new THREE.Color(0x79afc5) }
+            zenith: { value: new THREE.Color(0x6d9ec1) },
+            sunDirection: { value: sunlight.position.clone().normalize() }
         },
         vertexShader: `
             varying vec3 skyDirection;
@@ -1418,27 +1492,43 @@ const sky = new THREE.Mesh(
         fragmentShader: `
             uniform vec3 horizon;
             uniform vec3 zenith;
+            uniform vec3 sunDirection;
             varying vec3 skyDirection;
+
+            float cloudHash(vec2 p) {
+                return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453);
+            }
+
+            float cloudNoise(vec2 p) {
+                vec2 i = floor(p), f = fract(p);
+                f = f * f * (3.0 - 2.0 * f);
+                return mix(mix(cloudHash(i), cloudHash(i + vec2(1, 0)), f.x),
+                    mix(cloudHash(i + vec2(0, 1)), cloudHash(i + 1.0), f.x), f.y);
+            }
 
             void main() {
                 vec3 ray = normalize(skyDirection);
-                vec3 color = mix(horizon, zenith, smoothstep(0.0, 0.65, ray.y));
-                vec2 cloudPos = ray.xz / (0.24 + max(0.0, ray.y));
-                float cloud = sin(dot(cloudPos, vec2(3.5, 7.0)))
-                    + sin(dot(cloudPos, vec2(-13.4, 5.5))) * 0.22
-                    + cos(dot(cloudPos, vec2(24.0, -7.0))) * 0.075;
-                color = mix(color, vec3(0.87, 0.91, 0.9),
-                    smoothstep(0.83, 1.19, cloud) * smoothstep(0.06, 0.42, ray.y) * 0.33);
+                vec3 color = mix(horizon, zenith, pow(clamp(ray.y, 0.0, 1.0), 0.62));
+                vec2 p = ray.xz * vec2(2.8, 5.5) / (0.38 + max(0.0, ray.y));
+                float cloud = cloudNoise(p) * 0.57 + cloudNoise(p * 2.13) * 0.28
+                    + cloudNoise(p * 4.43) * 0.15;
+                float cover = smoothstep(0.51, 0.78, cloud) * smoothstep(0.025, 0.26, ray.y);
+                color = mix(color, vec3(0.88, 0.91, 0.93), cover * 0.71);
+                color += vec3(0.16, 0.10, 0.05) * pow(max(dot(ray, sunDirection), 0.0), 15.0);
                 float azimuth = atan(ray.x, ray.z);
-                float x = abs((azimuth - 0.42) / 0.105);
-                float peak = mix(0.048, -0.013, smoothstep(0.02, 1.0, x));
-                peak += (sin(azimuth * 340.0) + sin(azimuth * 181.0)) * 0.0015;
-                float mountain = (1.0 - smoothstep(-0.001, 0.001, ray.y - peak))
-                    * (1.0 - smoothstep(0.88, 1.03, x)) * smoothstep(-0.035, 0.006, ray.y);
-                float snowline = peak - 0.024 + sin(azimuth * 190.0) * 0.005;
-                vec3 rock = vec3(0.31, 0.43, 0.52);
-                vec3 snow = vec3(0.79, 0.85, 0.89) - 0.07 * sin(azimuth * 145.0);
-                color = mix(color, mix(rock, snow, smoothstep(-0.004, 0.004, ray.y - snowline)), mountain);
+                float bearing = atan(sin(azimuth - 0.42), cos(azimuth - 0.42));
+                float ridge = -0.006 + 0.004 * sin(bearing * 24.0) + 0.002 * sin(bearing * 67.0);
+                float x = abs(bearing + 0.004) / (bearing < 0.0 ? 0.145 : 0.121);
+                float flank = 1.0 - smoothstep(0.06, 1.0, x);
+                float peak = ridge + flank * (0.051 + 0.002 * sin(bearing * 155.0));
+                float mountain = 1.0 - smoothstep(-0.0009, 0.0015, ray.y - peak);
+                float haze = smoothstep(-0.050, 0.027, ray.y);
+                float visibleRidge = mountain * haze * (1.0 - smoothstep(0.16, 0.53, abs(bearing)));
+                float snowline = 0.014 + 0.012 * flank + sin(bearing * 124.0) * 0.004;
+                float snowCover = smoothstep(-0.006, 0.008, ray.y - snowline);
+                vec3 rock = vec3(0.31, 0.43, 0.53);
+                vec3 snow = vec3(0.68, 0.75, 0.81) - 0.035 * sin(bearing * 215.0);
+                color = mix(color, mix(rock, snow, snowCover), visibleRidge * 0.49);
                 gl_FragColor = vec4(color, 1.0);
                 #include <colorspace_fragment>
             }
@@ -1450,11 +1540,11 @@ sky.frustumCulled = false;
 scene.add(sky);
 
 function makeWaterMaterial(isPool) {
-    const mat = material(isPool ? 0x477683 : 0x508898, {
-        roughness: 0.32,
+    const mat = material(isPool ? 0x274c53 : 0x386577, {
+        roughness: isPool ? 0.26 : 0.35,
         flatShading: true,
-        emissive: isPool ? 0x163039 : 0x142d38,
-        emissiveIntensity: 0.45
+        emissive: 0x122a3a,
+        emissiveIntensity: 0.25
     });
     mat.customProgramCacheKey = () => isPool ? "pool-water" : "lake-water";
     mat.onBeforeCompile = shader => {
@@ -1467,20 +1557,50 @@ function makeWaterMaterial(isPool) {
             .replace("#include <color_fragment>", `
                 #include <color_fragment>
                 vec2 p = waterPosition.xz;
-                float wave = sin(dot(p, vec2(1.15, 0.76)) - waterTime * 2.1)
-                    * sin(dot(p, vec2(-0.51, 1.4)) + waterTime * 1.45);
-                float fresnel = pow(1.0 - clamp(normalize(cameraPosition - waterPosition).y, 0.0, 1.0), 3.0);
-                diffuseColor.rgb = mix(diffuseColor.rgb * (0.91 + wave * 0.13),
-                    vec3(0.31, 0.46, 0.48), fresnel * 0.51);
+                float a = dot(p, vec2(0.70, 1.07)) - waterTime * 1.9;
+                float b = dot(p, vec2(-1.14, 0.54)) + waterTime * 1.27;
+                float detail = 1.0 - smoothstep(0.24, 1.25, max(fwidth(a), fwidth(b)));
+                vec2 slope = (cos(a) * vec2(0.028, 0.041) + cos(b) * vec2(-0.033, 0.016)) * detail;
+                vec3 waveNormal = normalize(vec3(slope.x, 1.0, slope.y));
+                vec3 viewRay = normalize(cameraPosition - waterPosition);
+                float fresnel = pow(1.0 - clamp(dot(viewRay, waveNormal), 0.0, 1.0), 4.0);
+                vec3 reflected = reflect(-viewRay, waveNormal);
+                vec3 skyReflection = mix(vec3(0.31, 0.43, 0.49), vec3(0.18, 0.36, 0.51),
+                    clamp(reflected.y, 0.0, 1.0));
+                diffuseColor.rgb = mix(diffuseColor.rgb * (1.0 + sin(a) * sin(b) * 0.11 * detail),
+                    skyReflection, 0.12 + fresnel * 0.58);
                 ${isPool ? `
                 float r = length(p - vec2(114.22, 220.06));
-                float movingRing = abs(fract(r * 0.26 - waterTime * 0.5) - 0.5);
-                float ring = (1.0 - smoothstep(0.016, 0.066, movingRing)) * exp(-r * 0.076);
-                diffuseColor.rgb += ring * vec3(0.095, 0.138, 0.145);
+                float movingRing = abs(fract(r * 0.38 - waterTime * 0.54) - 0.5);
+                float ring = (1.0 - smoothstep(0.023, 0.085 + fwidth(r) * 0.3, movingRing))
+                    * exp(-r * 0.066) * (1.0 - smoothstep(0.45, 1.6, fwidth(r)));
+                diffuseColor.rgb += ring * vec3(0.095, 0.138, 0.145)
+                    + exp(-r * r * 0.58) * vec3(0.16, 0.19, 0.20);
                 ` : ""}
             `);
     };
     return mat;
+}
+
+function buildShoreline() {
+    const positions = [], indices = [];
+    // The ship canal and both lakes share the source model's level of 5.035 m.
+    for (const polygon of shoreline) {
+        const rings = polygon.map(ring => ring.map(([x, z]) => new THREE.Vector2(x, z)));
+        const triangles = THREE.ShapeUtils.triangulateShape(rings[0], rings.slice(1));
+        const offset = positions.length / 3;
+        for (const point of rings.flat()) positions.push(point.x, 5.035, point.y);
+        for (const [a, b, c] of triangles) indices.push(offset + a, offset + c, offset + b);
+    }
+    const geometry = new THREE.BufferGeometry();
+    geometry.setAttribute("position", new THREE.Float32BufferAttribute(positions, 3));
+    geometry.setIndex(indices);
+    geometry.computeVertexNormals();
+    const water = new THREE.Mesh(geometry, makeWaterMaterial(false));
+    water.name = "Union Bay · continuous mapped shoreline";
+    water.userData.mat = "Water";
+    water.receiveShadow = true;
+    scene.add(water);
 }
 
 /* =========================================================
@@ -1499,14 +1619,31 @@ function campusMeshes(root) {
     return meshes;
 }
 
-function inPoly(x, z, polygon) {
-    let inside = false;
-    for (let i = 0, j = polygon.length - 1; i < polygon.length; j = i++) {
-        const [ax, az] = polygon[i];
-        const [bx, bz] = polygon[j];
-        if ((az > z) !== (bz > z) && x < ax + (bx - ax) * (z - az) / (bz - az)) inside = !inside;
-    }
-    return inside;
+// The model already has individual glazing surfaces. Use their facing and
+// height for a soft sky reflection, keeping the recessed bays dark at eye level.
+function applyGlazingFinish(glazing, name) {
+    const amount = name === "DarkGlass" ? 0.39 : 0.63;
+    glazing.customProgramCacheKey = () => `uw-glazing-${name}`;
+    glazing.onBeforeCompile = shader => {
+        shader.vertexShader = shader.vertexShader
+            .replace("#include <common>", "#include <common>\nvarying vec3 glassPosition;")
+            .replace("#include <begin_vertex>", "#include <begin_vertex>\nglassPosition = (modelMatrix * vec4(position, 1.0)).xyz;");
+        shader.fragmentShader = shader.fragmentShader
+            .replace("#include <common>", "#include <common>\nvarying vec3 glassPosition;")
+            .replace("#include <color_fragment>", `
+                #include <color_fragment>
+                vec3 viewRay = normalize(cameraPosition - glassPosition);
+                vec3 paneNormal = normalize(cross(dFdx(glassPosition), dFdy(glassPosition)));
+                float facing = clamp(abs(dot(paneNormal, viewRay)), 0.0, 1.0);
+                float fresnel = pow(1.0 - facing, 3.0);
+                vec3 reflected = reflect(-viewRay, paneNormal);
+                vec3 reflection = mix(vec3(0.055, 0.085, 0.084), vec3(0.31, 0.44, 0.56),
+                    smoothstep(-0.22, 0.32, reflected.y));
+                float panes = smoothstep(-0.63, 0.75, sin(glassPosition.x * 1.58 + glassPosition.z * 1.88));
+                diffuseColor.rgb = mix(diffuseColor.rgb * (0.72 + 0.33 * panes), reflection,
+                    ${amount.toFixed(2)} * (0.21 + fresnel * 0.63));
+            `);
+    };
 }
 
 // The GLB groups triangles campus-wide by material. Split the heaviest
@@ -1517,6 +1654,7 @@ function tileCampus(root) {
     const local = new THREE.Vector3();
     const world = new THREE.Vector3();
     for (const original of campusMeshes(root)) {
+        if (!original.visible) continue;
         const source = original.geometry;
         const index = source.index;
         if (!index || index.count < 36000 || original.material.transparent) continue;
@@ -1573,32 +1711,54 @@ function addDrumhellerSpray(pool) {
     pool.updateWorldMatrix(true, false);
     pool.geometry.computeBoundingBox();
     const center = pool.geometry.boundingBox.getCenter(new THREE.Vector3()).applyMatrix4(pool.matrixWorld);
+    if (surveyedTerrain) {
+        const surveyedPool = groundAt(center.x, center.z);
+        const rimGround = groundAt(center.x + 33, center.z);
+        const depth = THREE.MathUtils.clamp(rimGround - surveyedPool, 0.25, 0.55);
+        const level = rimGround - depth;
+        const from = pool.parent.worldToLocal(center.clone());
+        const to = pool.parent.worldToLocal(new THREE.Vector3(center.x, level, center.z));
+        pool.position.add(to.sub(from));
+        center.y = level;
+    }
     fountainCenter = center;
     buildFountainRim(scene, center);
-    const count = mobileGraphics ? 340 : 600;
-    const phases = new Float32Array(count * 3);
-    for (let i = 0; i < phases.length; i++) phases[i] = random();
+    const origins = [], settings = [], phases = [];
+    for (const { count, radius, rise, spread, angle, base } of drumhellerJetBanks) {
+        for (let j = 0; j < count; j++) {
+            const heading = angle + j * Math.PI * 2 / count;
+            const particles = radius === 0 ? 100 : 25;
+            for (let i = 0; i < (mobileGraphics ? Math.ceil(particles * 0.64) : particles); i++) {
+                const drift = radius === 0 ? random() * Math.PI * 2 : heading;
+                origins.push(Math.cos(heading) * radius, base, Math.sin(heading) * radius);
+                settings.push(Math.cos(drift) * spread, rise, Math.sin(drift) * spread);
+                phases.push(random(), random(), random());
+            }
+        }
+    }
     const geometry = new THREE.BufferGeometry();
-    geometry.setAttribute("position", new THREE.BufferAttribute(phases, 3));
-    geometry.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 4, 0), 16);
+    geometry.setAttribute("position", new THREE.Float32BufferAttribute(origins, 3));
+    geometry.setAttribute("jet", new THREE.Float32BufferAttribute(settings, 3));
+    geometry.setAttribute("phase", new THREE.Float32BufferAttribute(phases, 3));
+    geometry.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 5, 0), 19);
     const spray = new THREE.Points(geometry, new THREE.ShaderMaterial({
         uniforms: { waterTime },
         transparent: true,
         depthWrite: false,
         vertexShader: `
             uniform float waterTime;
+            attribute vec3 jet;
+            attribute vec3 phase;
             varying float opacity;
             void main() {
-                float t = fract(waterTime * (0.55 + position.z * 0.14) + position.x);
-                float outer = step(0.27, position.z);
-                float jets = floor(position.y * 12.0) / 12.0;
-                float angle = mix(position.y, jets + 0.026 * (position.x - 0.5), outer) * 6.283;
-                float spread = mix(1.9, 9.5, outer) * (0.45 + position.z * 0.55) * t;
-                float height = mix(10.5, 5.2, outer) * 4.0 * t * (1.0 - t);
-                vec4 view = modelViewMatrix * vec4(cos(angle) * spread, height, sin(angle) * spread, 1.0);
+                float t = fract(waterTime * sqrt(1.23 / jet.y) + phase.x);
+                float scatter = (phase.y - 0.5) * t * t;
+                vec3 drop = position + vec3(jet.x * t + scatter, jet.y * 4.0 * t * (1.0 - t),
+                    jet.z * t + (phase.z - 0.5) * t * t);
+                vec4 view = modelViewMatrix * vec4(drop, 1.0);
                 gl_Position = projectionMatrix * view;
-                gl_PointSize = clamp(235.0 / -view.z, 1.0, 7.0);
-                opacity = (1.0 - 0.65 * t) * (1.0 - smoothstep(45.0, 240.0, -view.z));
+                gl_PointSize = clamp((100.0 + phase.z * 150.0) / -view.z, 1.0, 6.0);
+                opacity = (0.86 - 0.44 * t) * (1.0 - smoothstep(70.0, 280.0, -view.z));
             }
         `,
         fragmentShader: `
@@ -1616,7 +1776,6 @@ function addDrumhellerSpray(pool) {
 
 const grassMeshes = [];
 const PAVED = { Ground: 0, Grass: 0.012, ShoreGround: 0.005, ShoreGrass: 0.012, Wetland: 0.012, ShoreSand: 0.015, Road: 0.02, Court: 0.025, Track: 0.025, Walk: 0.03, Paving: 0.04, Tile: 0.045, BrickPath: 0.055, BrickPale: 0.06, BrickWarm: 0.06, BrickBand: 0.07, StoneEdge: 0.065, StoneJoint: 0.075 };
-let _paveTex;
 
 // ---- Continuous brick: procedural, world-space, so there is no texture image to repeat and no seams between meshes ----
 const BRICK_GLSL = `
@@ -1631,14 +1790,14 @@ vec3 brickPat(vec2 w){
     vec2 edge = abs(f - 0.5);
     float ex = (1. - smoothstep(0.45 - fw.x*.5, 0.45 + fw.x*.5, edge.x))
         * (1. - smoothstep(0.44 - fw.y*.5, 0.44 + fw.y*.5, edge.y));
-    float lod = smoothstep(0.30, 0.9, max(fw.x, fw.y));
+    float lod = smoothstep(0.18, 0.58, max(fw.x, fw.y));
     float mort = (1. - ex) * (1. - lod);
     float big = bvn(w / 13.) * 0.14 + bvn(w / 3.3) * 0.12;
     vec3 bc = vec3(1.0 + 0.07*(h2-.5), 1.0, 1.0 - 0.10*(h2-.5)) * (0.90 + 0.20*h);
     bc = mix(bc, vec3(1.0), lod * 0.85);
     bc *= (0.82 + big);
-    vec3 mc = vec3(0.66, 0.59, 0.52);
-    return mix(bc, mc, mort * 0.9);
+    vec3 mc = vec3(0.72, 0.66, 0.62);
+    return mix(bc, mc, mort * 0.65);
 }`;
 function brickHook(bias) {
     return sh => {
@@ -1650,7 +1809,7 @@ function brickHook(bias) {
             .replace("#include <color_fragment>", `#include <color_fragment>
             vec2 plazaFade = smoothstep(vec2(-73.0, -86.0), vec2(-65.0, -75.0), vBW.xz)
                 * (1.0 - smoothstep(vec2(42.0, 34.0), vec2(53.0, 46.0), vBW.xz));
-            diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.366, 0.238, 0.198), plazaFade.x * plazaFade.y);
+            diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.335, 0.180, 0.139), plazaFade.x * plazaFade.y);
             diffuseColor.rgb *= brickPat(vBW.xz);`);
     };
 }
@@ -1660,22 +1819,80 @@ function brickMat(color, bias, extra) {
     return m;
 }
 
-function paveTexture() {
-    if (_paveTex) return _paveTex;
-    const c = document.createElement("canvas");
-    c.width = c.height = 128;
-    const x = c.getContext("2d");
-    x.fillStyle = "#cfc6bb"; x.fillRect(0, 0, 128, 128);
-    for (let r = 0; r < 8; r++) for (let k = -1; k < 4; k++) {
-        const bx = k * 32 + (r % 2 ? 16 : 0), by = r * 16;
-        x.fillStyle = `rgba(255,255,255,${0.88 + ((r * 7 + k * 13) % 5) * 0.025})`;
-        x.fillRect(bx + 1, by + 1, 30, 14);
+function finishCampusLand(land) {
+    trimUnderPaving(land, false, true, true);
+    const shade = land.onBeforeCompile;
+    const key = land.customProgramCacheKey();
+    land.customProgramCacheKey = () => `${key}:measured-land`;
+    land.onBeforeCompile = function (shader) {
+        shade.call(this, shader);
+        shader.fragmentShader = shader.fragmentShader
+            .replace("#include <common>", "#include <common>\n" + BRICK_GLSL)
+            .replace("#include <color_fragment>", `
+                #include <color_fragment>
+                float brickTint = smoothstep(1.48, 2.10, diffuseColor.r / max(diffuseColor.g, 0.001));
+                vec3 bond = brickPat(campusPosition.xz);
+                diffuseColor.rgb *= mix(vec3(1.0), bond, brickTint * 0.64);
+            `);
+    };
+}
+
+const plazaMask = (() => {
+    const points = plazaRings.flat();
+    const min = new THREE.Vector2(Math.min(...points.map(([x]) => x)) - 1,
+        Math.min(...points.map(([, z]) => z)) - 1);
+    const size = new THREE.Vector2(Math.max(...points.map(([x]) => x)) + 1,
+        Math.max(...points.map(([, z]) => z)) + 1).sub(min);
+    const maskCanvas = document.createElement("canvas");
+    maskCanvas.width = maskCanvas.height = 1024;
+    const ctx = maskCanvas.getContext("2d");
+    ctx.scale(maskCanvas.width / size.x, maskCanvas.height / size.y);
+    ctx.translate(-min.x, -min.y);
+    ctx.beginPath();
+    for (const ring of plazaRings) {
+        ctx.moveTo(...ring[0]);
+        for (const point of ring.slice(1)) ctx.lineTo(...point);
+        ctx.closePath();
     }
-    _paveTex = new THREE.CanvasTexture(c);
-    _paveTex.colorSpace = THREE.SRGBColorSpace;
-    _paveTex.wrapS = _paveTex.wrapT = THREE.RepeatWrapping;
-    _paveTex.anisotropy = 4;
-    return _paveTex;
+    ctx.fillStyle = "#fff";
+    ctx.fill("evenodd");
+    const texture = new THREE.CanvasTexture(maskCanvas);
+    texture.flipY = false;
+    texture.generateMipmaps = false;
+    texture.minFilter = THREE.LinearFilter;
+    return { texture, min, size };
+})();
+
+function trimUnderPaving(terrain, masonry, clearEntry = false, clearPool = false) {
+    const finish = terrain.onBeforeCompile;
+    const cacheKey = terrain.customProgramCacheKey();
+    terrain.customProgramCacheKey = () => `${cacheKey}:plaza-cut:${clearEntry}:${clearPool}`;
+    terrain.onBeforeCompile = function (shader) {
+        finish.call(this, shader);
+        shader.uniforms.plazaCut = { value: plazaMask.texture };
+        shader.uniforms.plazaMin = { value: plazaMask.min };
+        shader.uniforms.plazaSize = { value: plazaMask.size };
+        const ground = masonry ? "vBW.xz" : "campusPosition.xz";
+        shader.fragmentShader = shader.fragmentShader
+            .replace("#include <common>", `#include <common>
+                uniform sampler2D plazaCut;
+                uniform vec2 plazaMin;
+                uniform vec2 plazaSize;`)
+            .replace("#include <color_fragment>", `
+                #include <color_fragment>
+                vec2 squareUV = (${ground} - plazaMin) / plazaSize;
+                if (all(greaterThan(squareUV, vec2(0.0))) && all(lessThan(squareUV, vec2(1.0)))
+                    && texture2D(plazaCut, squareUV).a > 0.72) discard;
+                ${clearPool ? `if (distance(${ground}, vec2(114.214, 220.067)) < 28.90) discard;` : ""}
+                ${clearEntry ? `
+                    vec2 entry = ${ground} - vec2(${librarySteps.x}, ${librarySteps.z});
+                    float depth = dot(entry, vec2(${libraryDX.toFixed(6)}, ${libraryDZ.toFixed(6)}));
+                    float across = abs(dot(entry, vec2(${-libraryDZ.toFixed(6)}, ${libraryDX.toFixed(6)})));
+                    if (depth > ${libraryApproachStart} && depth < ${librarySteps.run - 0.025}
+                        && across < ${libraryApproachWidth}) discard;
+                ` : ""}
+            `);
+    };
 }
 
 
@@ -1749,6 +1966,7 @@ function splitToBrick(o, dup) {
     for (const k of Object.keys(g.attributes)) g2.setAttribute(k, g.attributes[k]);
     g2.setIndex(take);
     const mat = brickMat(surfaceColor("BrickWarm"), 0.18, { depthWrite: false });
+    trimUnderPaving(mat, true);
     const m = new THREE.Mesh(g2, mat);
     m.position.copy(o.position); m.quaternion.copy(o.quaternion); m.scale.copy(o.scale);
     m.renderOrder = -100 + Object.keys(PAVED).indexOf("BrickWarm") + 0.5;
@@ -1762,40 +1980,93 @@ function nearPillars(q) { return Math.hypot((q.x0 + q.x1) / 2 - PILLAR_C.x, (q.z
 const OBELISK = { x: 18.2, z: -32.4 };
 const leafMeshes = [], trunkMeshes = [], mapCanopies = [];
 function addMissingTrunks(root) {
-    const cell = 2, hash = new Map(), v = new THREE.Vector3();
-    for (const o of trunkMeshes) {
-        o.updateWorldMatrix(true, false);
-        const p = o.geometry.attributes.position;
-        for (let i = 0; i < p.count; i++) { v.fromBufferAttribute(p, i).applyMatrix4(o.matrixWorld); hash.set(Math.floor(v.x / cell) + "," + Math.floor(v.z / cell), 1); }
-    }
-    const hasTrunk = (x, z) => { for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) if (hash.has((Math.floor(x / cell) + a) + "," + (Math.floor(z / cell) + b))) return true; return false; };
-    const trunkMat = new THREE.MeshStandardMaterial({ color: 0x66503c, roughness: 0.95, flatShading: true });
-    const trunkGeometry = new THREE.CylinderGeometry(0.7, 1, 1, 7);
-    for (const o of leafMeshes) {
-        const { root: rt, boxes, p } = meshComponents(o), lift = new Map(), inv = o.matrixWorld.clone().invert();
-        for (const [r, q] of boxes) {
-            const w = Math.max(q.x1 - q.x0, q.z1 - q.z0), hgt = q.y1 - q.y0, cx = (q.x0 + q.x1) / 2, cz = (q.z0 + q.z1) / 2;
-            if (w < 1.2 || w > 16 || hgt > 14 || hgt < w * 0.35) continue;     // not a round canopy
-            const gy = H(cx, cz);
-            if (q.y1 < gy - 5) continue;
-            mapCanopies.push([cx, cz, (q.x1 - q.x0) / 2, (q.z1 - q.z0) / 2]);
-            if (hasTrunk(cx, cz)) continue;
-            const clear = Math.min(2.6, 0.9 + w * 0.22);
-            const up = Math.max(0, gy + clear - q.y0);
-            lift.set(r, up);
-            const top = q.y0 + up + hgt * 0.45, rad = Math.min(0.5, Math.max(0.2, w * 0.045));
-            const t = new THREE.Mesh(trunkGeometry, trunkMat);
-            t.scale.set(rad, top - gy + 0.3, rad);
-            t.position.set(cx, (top + gy - 0.3) / 2, cz);
-            t.castShadow = true; t.receiveShadow = true;
-            root.add(t);
-        }
-        if (lift.size) {
-            const w = new THREE.Vector3();
-            for (let i = 0; i < p.count; i++) { const up = lift.get(rt[i]); if (up) { w.fromBufferAttribute(p, i).applyMatrix4(o.matrixWorld); w.y += up; w.applyMatrix4(inv); p.setXYZ(i, w.x, w.y, w.z); } }
-            p.needsUpdate = true;
+    const point = new THREE.Vector3();
+    const trunkCells = new Map();
+    const trunks = trunkMeshes.map(mesh => ({ mesh, ...meshComponents(mesh), moved: new Map() }));
+    const trees = [];
+    const cellSize = 2;
+    const cellKey = (x, z) => `${x}:${z}`;
+    for (const component of trunks) {
+        for (const [index, bounds] of component.boxes) {
+            const x = (bounds.x0 + bounds.x1) / 2, z = (bounds.z0 + bounds.z1) / 2;
+            const ground = H(x, z);
+            if (bounds.y1 < ground) continue;
+            const key = cellKey(Math.floor(x / cellSize), Math.floor(z / cellSize));
+            if (!trunkCells.has(key)) trunkCells.set(key, []);
+            trunkCells.get(key).push({ x, z, bounds, component, index });
         }
     }
+    function nearbyTrunk(x, z, ground, bottom) {
+        let found;
+        let distance = 1.2;
+        const cx = Math.floor(x / cellSize), cz = Math.floor(z / cellSize);
+        for (let dx = -1; dx <= 1; dx++) {
+            for (let dz = -1; dz <= 1; dz++) {
+                for (const trunk of trunkCells.get(cellKey(cx + dx, cz + dz)) ?? []) {
+                    if (trunk.bounds.y0 < ground - 2.3 || trunk.bounds.y1 < bottom - 0.8) continue;
+                    const offset = Math.hypot(x - trunk.x, z - trunk.z);
+                    if (offset >= distance) continue;
+                    distance = offset;
+                    found = trunk;
+                }
+            }
+        }
+        return found;
+    }
+    function moveComponents({ mesh, root, p, moved }) {
+        if (!moved.size) return;
+        const inverse = mesh.matrixWorld.clone().invert();
+        for (let i = 0; i < p.count; i++) {
+            const amount = moved.get(root[i]);
+            if (!amount) continue;
+            point.fromBufferAttribute(p, i).applyMatrix4(mesh.matrixWorld);
+            point.y += amount;
+            point.applyMatrix4(inverse);
+            p.setXYZ(i, point.x, point.y, point.z);
+        }
+        p.needsUpdate = true;
+    }
+
+    for (const mesh of leafMeshes) {
+        const component = { mesh, ...meshComponents(mesh), moved: new Map() };
+        const { boxes, p } = component;
+        const broadTips = new Set();
+        for (let i = 0; i < p.count; i++) {
+            const id = component.root[i];
+            const q = boxes.get(id);
+            if (broadTips.has(id)) continue;
+            point.fromBufferAttribute(p, i).applyMatrix4(mesh.matrixWorld);
+            const width = q.x1 - q.x0, depth = q.z1 - q.z0;
+            if (point.y > q.y1 - (q.y1 - q.y0) * 0.30 &&
+                (Math.abs(point.x - (q.x0 + q.x1) / 2) > width * 0.25 ||
+                 Math.abs(point.z - (q.z0 + q.z1) / 2) > depth * 0.25)) broadTips.add(id);
+        }
+        for (const [id, q] of boxes) {
+            const x = (q.x0 + q.x1) / 2, z = (q.z0 + q.z1) / 2;
+            const width = q.x1 - q.x0, depth = q.z1 - q.z0, height = q.y1 - q.y0;
+            const span = Math.max(width, depth);
+            if (Math.min(width, depth) < 1.2 || span > 16 || height > 14 || height < span * 0.35) continue;
+            const ground = H(x, z);
+            if (q.y1 < ground - 5) continue;
+            mapCanopies.push([x, z, width / 2, depth / 2]);
+            if (flagAt(x, z) & 3 || q.y0 > ground + 9) continue;
+            const replaceCrown = x > -145 && x < 242 && z > -325 && z < 309;
+            const stock = nearbyTrunk(x, z, ground, q.y0);
+            if (stock && !replaceCrown && stock.bounds.y0 <= ground + 0.28 &&
+                stock.bounds.y1 >= q.y0 + 0.2 &&
+                Math.min(stock.bounds.x1 - stock.bounds.x0, stock.bounds.z1 - stock.bounds.z0) > 0.19) continue;
+            const evergreen = !broadTips.has(id);
+            const clearance = Math.min(2.7, 0.90 + span * 0.21);
+            const shift = Math.max(0, ground + clearance - q.y0);
+            const bottom = q.y0 + shift;
+            trees.push({ x, z, ground, bottom, top: bottom + height, width, depth, evergreen, replaceCrown });
+            if (replaceCrown || shift) component.moved.set(id, replaceCrown ? -200 : shift);
+            if (stock) stock.component.moved.set(stock.index, -200);
+        }
+        moveComponents(component);
+    }
+    for (const component of trunks) moveComponents(component);
+    buildCampusTreeBatches(root, trees);
 }
 function buildObelisk() {
     // Barnett Newman's Broken Obelisk: a Cor-ten pyramid with an inverted obelisk balanced point-down on its apex, top end broken off.
@@ -1848,6 +2119,164 @@ function buildKaneRoof() {
     g.add(skylight);
     return g;
 }
+
+function buildStadiumStructure(fieldElevation) {
+    const stadium = new THREE.Group();
+    stadium.name = "Husky Stadium · cantilever trusses and goalposts";
+    stadium.position.set(582.96, 0, 604.81);
+    stadium.rotation.y = -Math.atan2(0.29856, 0.95439);
+    const steel = material(0x929b9c, { roughness: 0.76, metalness: 0.15 });
+    const standingSeam = material(0x858d90, { roughness: 0.86 });
+    const yellow = material(0xe9b558);
+    const upright = new THREE.Vector3(0, 1, 0);
+    function member(from, to, width, mat, castShadow = true) {
+        const a = new THREE.Vector3(...from), b = new THREE.Vector3(...to);
+        const axis = b.clone().sub(a);
+        const center = a.lerp(b, 0.5);
+        const beam = box(width, axis.length(), width, center.x, center.y, center.z, mat, stadium, castShadow);
+        beam.quaternion.setFromUnitVectors(upright, axis.normalize());
+    }
+
+    // Anchor the V-shaped supports to the existing upper bowl and roof that
+    // the UW historic assessment identifies as the stadium's defining profile.
+    for (const side of [-1, 1]) {
+        for (let x = -72; x <= 72; x += 18) {
+            const upper = z => [x, 52.24 + (z - 44) * 0.0507, side * z];
+            const lower = z => [x, 49.7 + (z - 44) * 0.011, side * z];
+            const pier = [x, 42.4, side * 86.2];
+            member([x, 42.2, side * 70], pier, 0.65, steel);
+            member(pier, lower(98), 0.78, steel);
+            for (let z = 47; z < 97; z += 10) {
+                member(upper(z), upper(z + 10), 0.28, steel);
+                member(lower(z), lower(z + 10), 0.29, steel);
+                member(lower(z), upper(z + 10), 0.22, steel);
+                member(lower(z + 10), upper(z + 10), 0.18, steel);
+            }
+        }
+        for (let x = -78; x <= 78; x += 6) {
+            member([x, 52.915, side * 44.1], [x, 55.957, side * 103.9], 0.055, standingSeam, false);
+        }
+        const goalX = side * 54.7, bar = fieldElevation + 3.05;
+        member([goalX + side * 2.05, fieldElevation, 0], [goalX + side * 2.05, bar - 0.8, 0], 0.20, yellow);
+        member([goalX + side * 2.05, bar - 0.8, 0], [goalX, bar, 0], 0.15, yellow);
+        member([goalX, bar, -2.82], [goalX, bar, 2.82], 0.12, yellow);
+        for (const z of [-2.82, 2.82]) member([goalX, bar, z], [goalX, bar + 9.1, z], 0.12, yellow);
+    }
+
+    // UW Athletics publishes the 108 × 31.2 ft screen dimensions. The LiDAR
+    // locates the east video board behind the terrace at about 36 m NAVD88.
+    const boardWidth = 108 * 0.3048, boardHeight = 31.2 * 0.3048;
+    const boardX = 97.8, boardTop = 35.9, boardBase = boardTop - boardHeight;
+    const frame = material(0x47434a);
+    const screen = material(0x252233, { roughness: 0.66 });
+    for (const z of [-11.8, 11.8]) {
+        member([boardX + 1.1, 10.4, z], [boardX + 1.1, boardBase + 2.1, z], 0.82, frame);
+        member([boardX + 3.3, 10.4, z], [boardX + 1.1, boardBase, z], 0.46, frame);
+    }
+    box(2.6, boardHeight, boardWidth, boardX + 0.1, boardBase + boardHeight / 2, 0, frame, stadium);
+    box(0.08, boardHeight - 1.58, boardWidth - 0.72, boardX - 1.23, boardBase + 0.24 + (boardHeight - 1.58) / 2, 0, screen, stadium, false);
+    const header = new THREE.Mesh(new THREE.PlaneGeometry(boardWidth - 0.32, 1.26),
+        new THREE.MeshBasicMaterial({ map: makeTextTexture("HUSKY STADIUM", {
+            background: "#342747", fontSize: 78, color: "#f2ead3"
+        }) }));
+    header.position.set(boardX - 1.232, boardTop - 0.64, 0);
+    header.rotation.y = -Math.PI / 2;
+    stadium.add(header);
+    scene.add(stadium);
+}
+
+const originalFieldElevation = 15.71;
+const stadiumX = 582.96, stadiumZ = 604.81;
+const stadiumAlong = 0.95439, stadiumCross = 0.29856;
+
+function insideStadiumField(x, z) {
+    const dx = x - stadiumX, dz = z - stadiumZ;
+    return Math.abs(dx * stadiumAlong + dz * stadiumCross) <= 54.864
+        && Math.abs(dz * stadiumAlong - dx * stadiumCross) <= 24.384;
+}
+
+function removeOriginalStadiumDisplay(object) {
+    const { geometry, matrixWorld } = object;
+    const { position } = geometry.attributes;
+    const index = geometry.index;
+    if (!index) return;
+    object.updateWorldMatrix(true, false);
+    const point = new THREE.Vector3();
+    const onOldBoard = vertex => {
+        point.fromBufferAttribute(position, vertex).applyMatrix4(matrixWorld);
+        if (point.y < 27.6 || point.y > 33.9) return false;
+        const dx = point.x - stadiumX, dz = point.z - stadiumZ;
+        const along = dx * stadiumAlong + dz * stadiumCross;
+        return along > 84 && along < 84.6 && Math.abs(dz * stadiumAlong - dx * stadiumCross) < 17.3;
+    };
+    const retained = [];
+    for (let i = 0; i < index.count; i += 3) {
+        const a = index.getX(i), b = index.getX(i + 1), c = index.getX(i + 2);
+        if (!(onOldBoard(a) && onOldBoard(b) && onOldBoard(c))) retained.push(a, b, c);
+    }
+    if (retained.length < index.count) geometry.setIndex(retained);
+}
+
+function fitStadiumBowl(object, fieldElevation) {
+    if (!/^(Concrete|Seat|Gold|Purple|Precast|Metal|StepStone)$/.test(object.material.name)) return;
+    object.updateWorldMatrix(true, false);
+    const positions = object.geometry.attributes.position;
+    const vertex = new THREE.Vector3();
+    const inverse = object.matrixWorld.clone().invert();
+    for (let i = 0; i < positions.count; i++) {
+        vertex.fromBufferAttribute(positions, i).applyMatrix4(object.matrixWorld);
+        const dx = vertex.x - stadiumX, dz = vertex.z - stadiumZ;
+        const along = Math.abs(dx * stadiumAlong + dz * stadiumCross);
+        const across = Math.abs(dz * stadiumAlong - dx * stadiumCross);
+        if (along > 86 || across > 73 || vertex.y > 31.5) continue;
+        const perimeter = Math.min(1 - THREE.MathUtils.smoothstep(along, 73, 86),
+            1 - THREE.MathUtils.smoothstep(across, 60, 73));
+        const heightBlend = 1 - THREE.MathUtils.smoothstep(vertex.y, originalFieldElevation, 31.5);
+        vertex.y += (fieldElevation - originalFieldElevation) * heightBlend * perimeter;
+        vertex.applyMatrix4(inverse);
+        positions.setXYZ(i, vertex.x, vertex.y, vertex.z);
+    }
+    positions.needsUpdate = true;
+    object.geometry.computeBoundingBox();
+    object.geometry.computeBoundingSphere();
+}
+
+function seatFoundations(object) {
+    object.updateWorldMatrix(true, false);
+    const positions = object.geometry.attributes.position;
+    const vertex = new THREE.Vector3();
+    const inverse = object.matrixWorld.clone().invert();
+    for (let i = 0; i < positions.count; i++) {
+        vertex.fromBufferAttribute(positions, i).applyMatrix4(object.matrixWorld);
+        if (vertex.y > Hb(vertex.x, vertex.z) + 0.12) continue;
+        const target = groundAt(vertex.x, vertex.z) - 0.16;
+        if (target >= vertex.y) continue;
+        vertex.y = target;
+        vertex.applyMatrix4(inverse);
+        positions.setXYZ(i, vertex.x, vertex.y, vertex.z);
+    }
+    positions.needsUpdate = true;
+}
+
+function prepareBridges(meshes) {
+    const decks = meshes.filter(mesh => mesh.material.name === "BridgeDeck").map(mesh => ({
+        mesh, bounds: new THREE.Box3().setFromObject(mesh)
+    }));
+    if (!decks.length) return;
+    const ray = new THREE.Raycaster();
+    ray.ray.direction.set(0, -1, 0);
+    bridgeHeightAt = (x, z) => {
+        for (const { mesh, bounds } of decks) {
+            if (x < bounds.min.x || x > bounds.max.x || z < bounds.min.z || z > bounds.max.z) continue;
+            const floor = groundAt(x, z);
+            ray.ray.origin.set(x, bounds.max.y + 1, z);
+            ray.far = Math.max(0, bounds.max.y + 1 - floor - 0.15);
+            const crossing = ray.intersectObject(mesh, false)[0];
+            if (crossing) return crossing.point.y;
+        }
+        return undefined;
+    };
+}
 function buildKaneStairs() {
     const positions = [], indices = [];
     const mat = new THREE.MeshStandardMaterial({ color: 0xbeb7a9, roughness: 0.95, side: THREE.DoubleSide });
@@ -1890,14 +2319,27 @@ function stairTexture() {
 {
     const loader = new GLTFLoader();
     loader.setMeshoptDecoder(MeshoptDecoder);
-    const gltf = await new Promise((resolve, reject) => {
+    const gltf = await requiredAsset(new Promise((resolve, reject) => {
         loader.load("assets/1-campus.glb", resolve, e => {
             if (e.total) $("loading-bar").style.width = (10 + 60 * e.loaded / e.total) + "%";
         }, reject);
-    });
+    }));
     const campus = gltf.scene;
+    applyMeasuredBuildingHeights(campus, GRID);
+    const meshes = campusMeshes(campus);
     WST.on = true;
-    for (const o of campusMeshes(campus)) {
+    const fieldElevation = surveyedTerrain ? groundAt(stadiumX, stadiumZ) + 0.06 : originalFieldElevation;
+    if (surveyedTerrain) {
+        stadiumPlayingHeight = fieldElevation;
+        const layers = meshes.filter(mesh => mesh.material.name in PAVED && mesh.geometry.index);
+        const rank = Object.keys(PAVED);
+        layers.sort((a, b) => rank.indexOf(a.material.name) - rank.indexOf(b.material.name));
+        measuredLand = buildMeasuredTerrain(scene, surveyedTerrain, layers,
+            mesh => surfaceColor(mesh.material.name, mesh.material.color), terrainHeight, mobileGraphics);
+        finishCampusLand(measuredLand.material);
+        prepareBridges(meshes);
+    }
+    for (const o of meshes) {
         const name = o.material.name;
         const color = surfaceColor(name, o.material.color);
         o.userData.mat = name;
@@ -1905,14 +2347,25 @@ function stairTexture() {
             o.removeFromParent();
             continue;
         }
-        if (name === "Water" || name === "PoolWater") {
-            o.material = makeWaterMaterial(name === "PoolWater");
+        if (name === "Water") {
+            o.removeFromParent();
+            continue;
+        }
+        if (name === "PoolWater") {
+            o.material = makeWaterMaterial(true);
             o.receiveShadow = true;
-            if (name === "PoolWater") addDrumhellerSpray(o);
+            addDrumhellerSpray(o);
             continue;
         }
         const layer = PAVED[name];
         if (layer !== undefined) {
+            if (surveyedTerrain) {
+                // Preserve original footprints in the minimap. The 3D grades
+                // and colors now come from the single heightfield surface.
+                o.renderOrder = -100 + Object.keys(PAVED).indexOf(name);
+                o.visible = false;
+                continue;
+            }
             if (/^(BrickPath|BrickBand|StoneEdge)$/.test(name)) sinkComponents(o, q => nearPillars(q) && q.y1 < 60);
             else if (/^(BrickWarm|BrickPale)$/.test(name)) sinkComponents(o, q => nearPillars(q) && q.y1 - q.y0 > 0.4);
             // Lay paving flat on the terrain so the brick patches stop poking through each other.
@@ -1927,7 +2380,8 @@ function stairTexture() {
                     // The stair meshes supply the treads. The surrounding terrain follows the ramp.
                     const apronGround = kaneApronHeight(v.x, v.z, originalGround);
                     const stairGround = westStairH(v.x, v.z, apronGround, false);
-                    v.y = kaneStairH(v.x, v.z, stairGround, false) + layer;
+                    const plazaGround = kaneStairH(v.x, v.z, stairGround, false);
+                    v.y = libraryApproachHeight(v.x, v.z, plazaGround) + layer;
                     v.applyMatrix4(inv);
                     p.setXYZ(i, v.x, v.y, v.z);
                 }
@@ -1963,6 +2417,9 @@ function stairTexture() {
                 : applySurfaceFinish(new THREE.MeshStandardMaterial({
                     color, roughness: 0.95, depthWrite: name === "Ground"
                 }), name, bias);
+            if (brick || /Ground|Grass|Road|Paving|Walk/.test(name)) {
+                trimUnderPaving(o.material, brick, name === "Ground" || name === "Grass");
+            }
             o.renderOrder = -100 + rank;
             o.receiveShadow = true;
             o.castShadow = false;
@@ -1975,12 +2432,17 @@ function stairTexture() {
         if (name === "Trunk" || name === "Leaves") {
             sinkComponents(o, bounds => {
                 const x = (bounds.x0 + bounds.x1) / 2, z = (bounds.z0 + bounds.z1) / 2;
-                if (x < 90 || x > 220 || z < -245 || z > -103) return false;
-                return cherryTrees.some(([tx, tz]) => Math.hypot(x - tx, z - tz) < (name === "Leaves" ? 2.2 : 1.3));
+                if (x < 25 || x > 225 || z < -250 || z > 395) return false;
+                const radius = name === "Leaves" ? 2.2 : 1.3;
+                const matchesTree = ([tx, tz]) => Math.hypot(x - tx, z - tz) < radius;
+                return cherryTrees.some(matchesTree) || rainierCherries.some(matchesTree);
             });
         }
         if (/^(Leaves|Blossom)$/.test(name)) leafMeshes.push(o);
         if (name === "Trunk") trunkMeshes.push(o);
+        if (name === "DarkGlass") removeOriginalStadiumDisplay(o);
+        if (surveyedTerrain && name === "Foundation") seatFoundations(o);
+        if (surveyedTerrain) fitStadiumBowl(o, fieldElevation);
         if (SINK_FLAT.test(name)) sinkFlatSlabs(o);
         o.material = new THREE.MeshStandardMaterial({
             color,
@@ -1990,57 +2452,75 @@ function stairTexture() {
         });
         if (/Glass/.test(name)) {
             // The campus model has exterior glazing and no interior rooms.
-            o.material.roughness = 0.3;
-            o.material.metalness = 0.15;
-        }
-        applySurfaceFinish(o.material, name);
+            o.material.roughness = 0.38;
+            o.material.metalness = 0.10;
+            applyGlazingFinish(o.material, name);
+        } else applySurfaceFinish(o.material, name);
         if (name === "Precast") clipKanePierBacks(o.material);
         o.castShadow = !/^(Ground|Grass|Road|Walk|ShoreGrass|Wetland)$/.test(name);
         o.receiveShadow = true;
     }
     addMissingTrunks(scene);
     buildQuadCanopy(scene, H);
-    buildSuzzalloTracery(scene);
+    buildRainierCanopy(scene, H);
+    buildFountainGardens(scene, H);
+    buildShoreline();
+    buildSuzzalloExterior(scene, campus);
+    buildRainierBuildings(scene, campus);
+    buildDennyDetails(scene);
     buildLibrarySteps(scene);
-    buildStadiumField(scene, 15.71);
+    buildStadiumField(scene, fieldElevation);
+    buildStadiumStructure(fieldElevation);
     const surroundings = await contextData;
-    if (surroundings) buildCampusContext(scene, surroundings, Hb, flagAt);
+    if (surroundings) campusContext = buildCampusContext(scene, surroundings,
+        (x, z) => surveyedTerrain?.sample(x, z) ?? Hb(x, z), flagAt);
+    buildCampusFurniture(scene, H, solidAt);
     scene.add(buildKaneStairs());
     scene.add(buildObelisk());
     scene.add(buildKaneRoof());
 
     // ---- Overlay-pass additions: brick patches, plaza seams, Kane roof volumes, tall west stairs ----
     const _bias = 0.29, _bump = sh => { sh.vertexShader = sh.vertexShader.replace("#include <project_vertex>", "vec4 mvPosition = modelViewMatrix * vec4( transformed, 1.0 ); mvPosition.xyz *= (1.0 - " + _bias.toFixed(3) + " / max(length(mvPosition.xyz), 1.0)); gl_Position = projectionMatrix * mvPosition;"); };
-    function brickPatch(poly, order, lift) {
-        let x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9; for (const [x, z] of poly) { x0 = Math.min(x0, x); x1 = Math.max(x1, x); z0 = Math.min(z0, z); z1 = Math.max(z1, z); }
-        const cs = 1.5, pos = [], uv = [], idx = [];
-        const nx = Math.ceil((x1 - x0) / cs), nz = Math.ceil((z1 - z0) / cs), vi = new Map();
-        const V = (i, j) => { const key = i * 10000 + j; let v = vi.get(key); if (v === undefined) { const x = x0 + i * cs, z = z0 + j * cs; v = pos.length / 3; pos.push(x, plazaPavingHeight(x, z) + lift, z); uv.push(x / 2.4, z / 2.4); vi.set(key, v); } return v; };
-        for (let i = 0; i < nx; i++) for (let j = 0; j < nz; j++) {
-            if (!inPoly(x0 + (i + 0.5) * cs, z0 + (j + 0.5) * cs, poly)) continue;
-            const a = V(i, j), b = V(i + 1, j), c = V(i, j + 1), d = V(i + 1, j + 1);
-            idx.push(a, c, b, b, c, d);
-        }
-        const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute("uv", new THREE.Float32BufferAttribute(uv, 2));
-        g.setIndex(idx); g.computeVertexNormals();
-        const m = new THREE.Mesh(g, brickMat(0xa3867b, 0.18, { depthWrite: false }));
-        m.renderOrder = order; m.frustumCulled = false; m.receiveShadow = true; m.userData.mat = "BrickPatch";
-        return m;
+    function brickPatch(poly) {
+        const patch = new THREE.Mesh(pavingSurface([poly], plazaPavingHeight, 4),
+            brickMat(0xa3867b, 0.18, { depthWrite: false }));
+        patch.renderOrder = -86.6;
+        patch.receiveShadow = true;
+        patch.userData.mat = "BrickPatch";
+        scene.add(patch);
     }
     const P = (pts) => pts.map(([i, j]) => [-20 + (i - 600) * 0.35, -50 + (j - 450) * 0.35]);
     // West plaza between Odegaard and Meany, curving down in front of Odegaard.
-    scene.add(brickPatch(P([[212, 438], [330, 438], [332, 474], [440, 474], [454, 490], [460, 520], [450, 548], [212, 548]]), -100 + 13.4, 0.075));
+    brickPatch(P([[212, 438], [330, 438], [332, 474], [440, 474], [454, 490], [460, 520], [450, 548], [212, 548]]));
     // Front of Suzzallo: brick right up to the wall, no lawn strips.
-    scene.add(brickPatch(P([[745, 440], [800, 440], [812, 580], [796, 690], [755, 690], [730, 570]]), -100 + 13.4, 0.075));
-    scene.add(brickPatch(P([[700, 680], [792, 672], [806, 722], [742, 735], [700, 720]]), -100 + 13.4, 0.075));
-    const apron = new THREE.Mesh(libraryApronSurface(H),
+    brickPatch(P([[745, 440], [800, 440], [812, 580], [796, 690], [755, 690], [730, 570]]));
+    brickPatch(P([[700, 680], [792, 672], [806, 722], [742, 735], [700, 720]]));
+    const apron = new THREE.Mesh(libraryApronSurface((x, z) => libraryApproachHeight(x, z, groundAt(x, z)) - 0.08),
         brickMat(0xa3867b, 0.16, { depthWrite: false }));
     apron.receiveShadow = true;
     apron.renderOrder = -100 + 14.1;
     apron.userData.mat = "BrickPatch";
     scene.add(apron);
+    const entryPoint = (depth, across) => [
+        librarySteps.x + depth * libraryDX - across * libraryDZ,
+        librarySteps.z + depth * libraryDZ + across * libraryDX
+    ];
+    const entryFootprint = [
+        entryPoint(libraryApproachStart - 0.2, -libraryApproachWidth - 0.2),
+        entryPoint(librarySteps.run + 0.05, -libraryApproachWidth - 0.2),
+        entryPoint(librarySteps.run + 0.05, libraryApproachWidth + 0.2),
+        entryPoint(libraryApproachStart - 0.2, libraryApproachWidth + 0.2)
+    ];
+    const entryHeight = (x, z) => libraryApproachHeight(x, z, groundAt(x, z)) - 0.13;
+    const entry = new THREE.Mesh(pavingSurface([entryFootprint], entryHeight, 5),
+        material(0xb6a895, { roughness: 0.92 }));
+    entry.name = "Suzzallo Library · stone entry apron";
+    entry.userData.mat = "StoneEdge";
+    entry.renderOrder = -85.3;
+    entry.receiveShadow = true;
+    scene.add(entry);
     const redSquare = new THREE.Mesh(redSquareSurface(plazaPavingHeight),
-        brickMat(0xa3867b, 0.26, { depthWrite: false }));
+        brickMat(0xa3867b, 0));
     redSquare.receiveShadow = true;
     redSquare.renderOrder = -100 + 14.25;
     redSquare.userData.mat = "BrickPatch";
@@ -2097,7 +2577,7 @@ function stairTexture() {
     // One flight on the grass slope behind Kane and Odegaard: 10 steps, a ~5 ft landing, then 15 steps (6 in risers).
     {
         const S = WST, mat = new THREE.MeshStandardMaterial({ color: 0xc4beb2, roughness: 0.9, map: stairTexture() });
-        const lo = Hb((S.xa + S.xb) / 2, S.z1 + 0.5); S.lo = lo;
+        const lo = groundAt((S.xa + S.xb) / 2, S.z1 + 0.5); S.lo = lo;
         const put = (d0, d1, top) => {
             const hgt = top - lo + 0.9;
             const m = new THREE.Mesh(new THREE.BoxGeometry(S.xb - S.xa, hgt, d1 - d0 + 0.02), mat);
@@ -2269,10 +2749,23 @@ for (const side of [-1, 1]) {
     legs.push(leg);
 }
 
+const contactTexture = (() => {
+    const textureCanvas = document.createElement("canvas");
+    textureCanvas.width = textureCanvas.height = 64;
+    const ctx = textureCanvas.getContext("2d");
+    const fade = ctx.createRadialGradient(32, 32, 4, 32, 32, 32);
+    fade.addColorStop(0, "rgba(255,255,255,1)");
+    fade.addColorStop(0.45, "rgba(255,255,255,0.66)");
+    fade.addColorStop(1, "rgba(255,255,255,0)");
+    ctx.fillStyle = fade;
+    ctx.fillRect(0, 0, 64, 64);
+    return new THREE.CanvasTexture(textureCanvas);
+})();
 const playerShadow = mesh(
-    new THREE.CircleGeometry(0.8, 24),
+    new THREE.PlaneGeometry(1.6, 1.6),
     new THREE.MeshBasicMaterial({
-        color: 0x000000,
+        color: 0x101821,
+        map: contactTexture,
         transparent: true,
         opacity: 0.15,
         depthWrite: false
@@ -2305,6 +2798,7 @@ const downDir = new THREE.Vector3(0, -1, 0);
 const rayOrigin = new THREE.Vector3();
 function onGrass(x, z) {
     if (flagAt(x, z) || flagAt(x + 1.5, z) || flagAt(x - 1.5, z) || flagAt(x, z + 1.5) || flagAt(x, z - 1.5)) return false;
+    if (measuredLand) return measuredLand.isGrass(x, z);
     rayOrigin.set(x, H(x, z) + 20, z);
     downRay.set(rayOrigin, downDir);
     const hit = downRay.intersectObjects(grassMeshes, false)[0];
@@ -2585,7 +3079,9 @@ function blocked(x, z) {
 }
 
 function solidAt(x, z) {
-    return kaneArcadeCollision(x, z) ?? flagAt(x, z) !== 0;
+    const flags = flagAt(x, z);
+    const onWater = (flags & 2) !== 0 && bridgeHeightAt(x, z) === undefined;
+    return kaneArcadeCollision(x, z) ?? ((flags & 1) !== 0 || onWater || campusContext?.buildingAt(x, z) === true);
 }
 
 // Stops the player walking straight up retaining walls and cliffs.
@@ -2605,9 +3101,9 @@ function resetPlayer() {
     player.position.y = H(spawn.x, spawn.z);
     verticalVelocity = 0;
     grounded = true;
-    cameraYaw = -Math.PI / 2;
-    cameraPitch = 0.26;
-    cameraDistance = 8;
+    cameraYaw = startingView.yaw;
+    cameraPitch = startingView.pitch;
+    cameraDistance = startingView.distance;
     character.rotation.y = Math.PI / 2;
 }
 
@@ -2782,10 +3278,12 @@ let cameraArm = 0;
 function cameraObstructed(x, y, z) {
     const ground = H(x, z);
     if (y < ground + 0.22) return true;
+    if (stadiumPlayingHeight !== null && insideStadiumField(x, z)) return false;
+    if (campusContext?.buildingAt(x, z, y)) return true;
     const arcade = kaneArcadeCollision(x, z, y);
     if (arcade !== null && y < KANE_PASSAGE_CEILING) return arcade;
     const cell = cellAt(x, z);
-    return cell >= 0 && (GRID.flags[cell] & 1) && y < ground + GRID.roof[cell] + 0.5;
+    return cell >= 0 && (GRID.flags[cell] & 1) && y < Hb(x, z) + GRID.roof[cell] + 0.5;
 }
 
 function updateCamera(dt, immediate = false) {
@@ -2815,6 +3313,12 @@ function updateCamera(dt, immediate = false) {
     cameraArm = immediate || clearDistance < cameraArm
         ? clearDistance
         : THREE.MathUtils.lerp(cameraArm, clearDistance, smoothing);
+    const nearPlane = cameraArm < 1.65 ? 0.08 : 0.4;
+    if (camera.near !== nearPlane) {
+        camera.near = nearPlane;
+        camera.updateProjectionMatrix();
+    }
+    player.visible = cameraArm >= 1.35;
     camera.position.copy(actualTarget).addScaledVector(desiredCamera, cameraArm / cameraDistance);
     camera.lookAt(actualTarget);
 }
@@ -2933,7 +3437,9 @@ baseMap.height = GRID.h >> 1;
             const f = GRID.flags[c];
             const west = GRID.hi[i > 0 ? c - 2 : c];
             const east = GRID.hi[i + 1 < baseMap.width ? c + 2 : c];
-            const shade = Math.max(-0.25, Math.min(0.25, (west - east) / 60));
+            const x = GRID.x0 + i * 2 + 0.5, z = GRID.z0 + j * 2 + 0.5;
+            const hillshade = surveyedTerrain ? (groundAt(x - 2, z) - groundAt(x + 2, z)) / 6 : (west - east) / 60;
+            const shade = THREE.MathUtils.clamp(hillshade, -0.25, 0.25);
             let r = 130, g = 151, b = 113;
             if (f & 2) { r = 123; g = 157; b = 162; }
             const k = (j * baseMap.width + i) * 4;
@@ -2951,7 +3457,8 @@ baseMap.height = GRID.h >> 1;
     for (let j = 0; j < baseMap.height; j++) {
         let start = -1;
         for (let i = 0; i <= baseMap.width; i++) {
-            const building = i < baseMap.width && (GRID.flags[j * 2 * GRID.w + i * 2] & 1);
+            const x = GRID.x0 + i * 2 + 0.5, z = GRID.z0 + j * 2 + 0.5;
+            const building = i < baseMap.width && ((flagAt(x, z) & 1) || campusContext?.buildingAt(x, z));
             if (building && start < 0) start = i;
             if (!building && start >= 0) {
                 bctx.rect(start, j, i - start, 1);
@@ -2964,7 +3471,8 @@ baseMap.height = GRID.h >> 1;
     // Show canopy gaps and the Quad's tree rows around the mapped walks.
     for (const [trees, color] of [
         [mapCanopies, "#48634b"],
-        [cherryTrees.map(([x, z, h]) => [x, z, h * 0.49, h * 0.49]), "#9b7476"]
+        [cherryTrees.map(([x, z, h]) => [x, z, h * 0.49, h * 0.49]), "#a77584"],
+        [rainierCherries.map(([x, z, h]) => [x, z, h * 0.42, h * 0.42]), "#a78b8a"]
     ]) {
         bctx.fillStyle = color;
         for (const [x, z, rx, rz] of trees) {
@@ -3317,7 +3825,7 @@ $("toggle-landmarks").addEventListener("click", () => {
     $("toggle-landmarks").textContent = collapsed ? "+" : "−";
 });
 
-if (matchMedia("(pointer: coarse), (max-width: 850px), (max-height: 600px)").matches) {
+if (matchMedia("(pointer: coarse), (max-width: 850px), (max-height: 700px)").matches) {
     $("landmark-list").classList.add("hidden");
     $("toggle-landmarks").textContent = "+";
 }

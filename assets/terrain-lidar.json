@@ -1,0 +1,44 @@
+{
+  "x0": -480,
+  "z0": -560,
+  "step": 2,
+  "width": 731,
+  "height": 701,
+  "noData": -32768,
+  "encoding": "Little-endian signed int16 centimeters; x increases within each row",
+  "source": {
+    "title": "2021 USGS Lidar DEM: King County, WA",
+    "metadata": "https://www.fisheries.noaa.gov/inport/item/78465",
+    "nativeResolutionMeters": 0.45720091440182875,
+    "horizontalCrs": "EPSG:6597",
+    "verticalCrs": "EPSG:6360",
+    "localHorizontalCrs": "EPSG:32610",
+    "localOriginWgs84": [
+      -122.3093,
+      47.6558
+    ],
+    "localOriginUtm": [
+      551864.784274529,
+      5278276.03890357
+    ],
+    "elevationDatum": "NAVD88 meters (US survey feet converted, datum retained)",
+    "files": [
+      {
+        "url": "https://prd-tnm.s3.amazonaws.com/StagedProducts/Elevation/OPR/Projects/WA_KingCounty_2021_B21/WA_KingCo_1_2021/TIFF/USGS_OPR_WA_KingCounty_2021_B21_be_King_2579.tif",
+        "sha256": "35e066b35ee911501024c535e4b6c7c7a315ab02fcb46dddc01434d7185b1a63"
+      },
+      {
+        "url": "https://prd-tnm.s3.amazonaws.com/StagedProducts/Elevation/OPR/Projects/WA_KingCounty_2021_B21/WA_KingCo_1_2021/TIFF/USGS_OPR_WA_KingCounty_2021_B21_be_King_2580.tif",
+        "sha256": "326844e69712b2e586931b786ce2b79e6ee3cd85780d245951dcab20882867e2"
+      },
+      {
+        "url": "https://prd-tnm.s3.amazonaws.com/StagedProducts/Elevation/OPR/Projects/WA_KingCounty_2021_B21/WA_KingCo_1_2021/TIFF/USGS_OPR_WA_KingCounty_2021_B21_be_King_2654.tif",
+        "sha256": "eb7ce1a6d9eb7bc648c704f7f64008eff2f5d24c5acc40578d58e8aa24c45123"
+      },
+      {
+        "url": "https://prd-tnm.s3.amazonaws.com/StagedProducts/Elevation/OPR/Projects/WA_KingCounty_2021_B21/WA_KingCo_1_2021/TIFF/USGS_OPR_WA_KingCounty_2021_B21_be_King_2655.tif",
+        "sha256": "21b032853b69f50aa93f8baeaa78781cf5c88a150d705a22f7d2e709247fe62b"
+      }
+    ]
+  }
+}
