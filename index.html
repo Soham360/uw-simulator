@@ -796,7 +796,7 @@
 import * as THREE from "three";
 import {
     applySurfaceFinish, surfaceColor, cherryTrees, rainierCherries, buildQuadCanopy, buildRainierCanopy,
-    buildFountainRim, buildFountainGardens, buildStadiumField, librarySteps, libraryStairHeight, buildLibrarySteps,
+    buildFountainRim, buildFountainGardens, buildStadiumField,
     drawCampusSurfaces, plazaRings, redSquareSurface, libraryApronSurface, pavingSurface, drumhellerJetBanks,
     buildCampusTreeBatches
 } from "./campus-art.js";
@@ -807,6 +807,7 @@ import { buildMeasuredTerrain, loadCampusTerrain } from "./campus-terrain.js";
 import { buildSuzzalloExterior } from "./campus-suzzallo.js";
 import { applyMeasuredBuildingHeights } from "./campus-massings.js";
 import { buildRainierBuildings } from "./campus-rainier-buildings.js";
+import { createCampusStairs, isReplacedStair } from "./campus-stairs.js";
 import { shoreline } from "./assets/shoreline.js";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { MeshoptDecoder } from "three/addons/libs/meshopt_decoder.module.js";
@@ -961,86 +962,27 @@ function Hb(x, z) {
     const h = ((a * (1 - tx) + b * tx) * (1 - tz) + (c * (1 - tx) + e * tx) * tz) / 10;
     return h;
 }
-// Kane/Odegaard back stairs on the grass slope behind (north of) Kane and Odegaard (OSM way 54029689):
-// two flights with a landing, between the measured lower and upper paths.
-const WST_FIRST = 10, WST_SECOND = 15;
-const WST = { xa: -36.3, xb: -31.3, z1: -113.9, tread: 0.4, land: 1.524, top: 4.0, on: false, lo: null };
-WST.L = (WST_FIRST + WST_SECOND) * WST.tread + WST.land; // 11.52 m, the OSM footprint
-const STEP_R = surveyedTerrain ? 3.44 / (WST_FIRST + WST_SECOND) : 0.1524;
-function wstProfile(d) { // height above the flight's base at distance d north of the bottom edge
-    const S = WST, a = WST_FIRST * S.tread, b = a + S.land;
-    if (d < 0) return 0;
-    if (d < a) return (Math.floor(d / S.tread) + 1) * STEP_R;
-    if (d < b) return WST_FIRST * STEP_R;
-    if (d < S.L) return (WST_FIRST + Math.floor((d - b) / S.tread) + 1) * STEP_R;
-    return (WST_FIRST + WST_SECOND) * STEP_R;
-}
-const WST_RAMP = 22, WST_SKIRT = 8; // ground raised beyond the top landing so there is no ledge: it eases back to the natural ground over WST_RAMP m
-function wstRamp(d) { // smooth height above the flight's base, used for the raised ground around and beyond the flight
-    const S = WST, T = (WST_FIRST + WST_SECOND) * STEP_R;
-    if (d <= 0) return 0;
-    if (d < S.L) return T * d / S.L;
-    if (d < S.L + S.top) return T;
-    const t = Math.min(1, (d - S.L - S.top) / WST_RAMP);
-    return T * (1 - t * t * (3 - 2 * t));
-}
-function westStairH(x, z, h, useTreads = true) {
-    const S = WST, d = S.z1 - z;
-    const dx = x < S.xa ? S.xa - x : (x > S.xb ? x - S.xb : 0);
-    if (d < -0.01 || d > S.L + S.top + WST_RAMP || dx > WST_SKIRT) return h;
-    if (S.lo === null) S.lo = groundAt((S.xa + S.xb) / 2, S.z1 + 0.5);
-    const lo = S.lo;
-    if (dx === 0 && d <= S.L + S.top) return lo + (useTreads ? wstProfile(d) : wstRamp(d) - 0.15);
-    if (surveyedTerrain) return h;
-    return Math.max(h, lo + wstRamp(d) - 0.5 * dx - (d <= S.L + S.top ? 0.1 : 0));
-}
 let campusContext = null;
 function groundAt(x, z) {
     return campusContext?.groundAt(x, z) ?? surveyedTerrain?.sample(x, z) ?? Hb(x, z);
 }
 
+function baseWalkingGrade(x, z) {
+    return kaneApronHeight(x, z, groundAt(x, z));
+}
+
 function terrainHeight(x, z) {
-    const ground = groundAt(x, z);
-    const apron = kaneApronHeight(x, z, ground);
-    const stair = WST.on ? westStairH(x, z, apron, false) : apron;
-    return libraryApproachHeight(x, z, kaneStairH(x, z, stair, false));
+    return campusStairs.terrainAt(x, z, baseWalkingGrade(x, z));
 }
 
 let bridgeHeightAt = () => undefined;
 let stadiumPlayingHeight = null;
 function H(x, z) {
     if (stadiumPlayingHeight !== null && insideStadiumField(x, z)) return stadiumPlayingHeight;
-    const ground = groundAt(x, z);
-    const raisedDeck = bridgeHeightAt(x, z);
-    let h = kaneApronHeight(x, z, Math.max(ground, raisedDeck ?? ground));
-    h = kaneStairH(x, z, h);
-    if (WST.on) h = westStairH(x, z, h);
-    return libraryStairHeight(x, z, libraryApproachHeight(x, z, h));
+    const ground = baseWalkingGrade(x, z);
+    const bridge = bridgeHeightAt(x, z);
+    return campusStairs.heightAt(x, z, Math.max(ground, bridge ?? ground));
 }
-
-// The source raster samples a ramp in front of Suzzallo. The visible stair
-// treads replace that ramp, so the surrounding terrain must stay below them.
-const libraryEntryAngle = Math.atan2(0.1673, 0.9859);
-const libraryDX = Math.cos(libraryEntryAngle), libraryDZ = Math.sin(libraryEntryAngle);
-const libraryApproachWidth = 13.7, libraryApproachStart = -4.5;
-function libraryApproachHeight(x, z, height) {
-    const dx = x - librarySteps.x, dz = z - librarySteps.z;
-    const depth = dx * libraryDX + dz * libraryDZ;
-    const across = Math.abs(-dx * libraryDZ + dz * libraryDX);
-    const { base, run, count, rise } = librarySteps;
-    if (depth < libraryApproachStart - 1 || depth > run + 0.5 || across > libraryApproachWidth + 1) return height;
-    const heightCap = base + THREE.MathUtils.clamp(depth / run, 0, 1) * count * rise;
-    const blend = (1 - THREE.MathUtils.smoothstep(across, libraryApproachWidth, libraryApproachWidth + 1))
-        * THREE.MathUtils.smoothstep(depth, libraryApproachStart - 1, libraryApproachStart)
-        * (1 - THREE.MathUtils.smoothstep(depth, run, run + 0.5));
-    return THREE.MathUtils.lerp(height, Math.min(height, heightCap), blend);
-}
-// Seven shallow treads climb from the plaza to Kane's brick apron.
-const KANE_STAIRS = { ox: 15.5, oz: -32.7, L: 52.5, lowEast: surveyedTerrain ? 47.85 : 48.54, lowWest: surveyedTerrain ? 47.58 : 48.39 };
-const KANE_EXT = { ox: -45.6, oz: -45.4, L: 7.7, lowEast: surveyedTerrain ? 47.59 : 48.48, lowWest: surveyedTerrain ? 47.65 : 48.52 };
-const KANE_ANGLE = Math.atan2(0.204, 0.979);
-const KANE_DX = Math.cos(KANE_ANGLE), KANE_DZ = Math.sin(KANE_ANGLE);
-const KANE_TREADS = 7, KANE_WIDTH = 4.4, KANE_RISE = surveyedTerrain ? 0.144 : 0.105;
 
 const KANE_FACADE_ANGLE = Math.atan(0.509);
 const KANE_PIER_X = [-27.2, -23, -18.8, -14.6, -10.4, -6.2, -2, 2.2, 6.4, 10.4];
@@ -1101,31 +1043,9 @@ function clipKanePierBacks(material) {
     material.clipShadows = true;
 }
 
-function stairPt(stair, u, s) {
-    return [stair.ox - u * KANE_DX - s * KANE_DZ, stair.oz - u * KANE_DZ + s * KANE_DX];
-}
-
-function stairBase(stair, u) {
-    return THREE.MathUtils.lerp(stair.lowEast, stair.lowWest, u / stair.L);
-}
-
-function kaneStairH(x, z, height, useTreads = true) {
-    for (const stair of [KANE_STAIRS, KANE_EXT]) {
-        const rx = x - stair.ox, rz = z - stair.oz;
-        const u = -(rx * KANE_DX + rz * KANE_DZ);
-        const across = -rx * KANE_DZ + rz * KANE_DX + KANE_WIDTH / 2;
-        if (u < 0 || u > stair.L || across < 0 || across > KANE_WIDTH) continue;
-        const base = stairBase(stair, u);
-        if (!useTreads) return base - 0.16;
-        const tread = Math.min(KANE_TREADS - 1, Math.floor(across * KANE_TREADS / KANE_WIDTH));
-        return base + (KANE_TREADS - tread) * KANE_RISE;
-    }
-    return height;
-}
-
-function plazaPavingHeight(x, z) {
-    return kaneStairH(x, z, H(x, z), false);
-}
+const campusStairs = createCampusStairs(baseWalkingGrade);
+const kaneLandingBoundary = [[-0.58, 0.02], [47.12, 0.02], [47.12, 2.96], [-0.58, 2.96]]
+    .map(([along, out]) => kaneApronPoint(along, out));
 
 function flagAt(x, z) {
     if (stadiumPlayingHeight !== null && insideStadiumField(x, z)) return 0;
@@ -1837,60 +1757,67 @@ function finishCampusLand(land) {
     };
 }
 
-const plazaMask = (() => {
-    const points = plazaRings.flat();
+function coverageMask(rings, fillRule, resolution) {
+    const points = rings.flat();
     const min = new THREE.Vector2(Math.min(...points.map(([x]) => x)) - 1,
         Math.min(...points.map(([, z]) => z)) - 1);
     const size = new THREE.Vector2(Math.max(...points.map(([x]) => x)) + 1,
         Math.max(...points.map(([, z]) => z)) + 1).sub(min);
     const maskCanvas = document.createElement("canvas");
-    maskCanvas.width = maskCanvas.height = 1024;
+    maskCanvas.width = maskCanvas.height = resolution;
     const ctx = maskCanvas.getContext("2d");
     ctx.scale(maskCanvas.width / size.x, maskCanvas.height / size.y);
     ctx.translate(-min.x, -min.y);
     ctx.beginPath();
-    for (const ring of plazaRings) {
+    for (const ring of rings) {
         ctx.moveTo(...ring[0]);
         for (const point of ring.slice(1)) ctx.lineTo(...point);
         ctx.closePath();
     }
     ctx.fillStyle = "#fff";
-    ctx.fill("evenodd");
+    ctx.fill(fillRule);
     const texture = new THREE.CanvasTexture(maskCanvas);
     texture.flipY = false;
     texture.generateMipmaps = false;
     texture.minFilter = THREE.LinearFilter;
     return { texture, min, size };
-})();
+}
 
-function trimUnderPaving(terrain, masonry, clearEntry = false, clearPool = false) {
+const plazaMask = coverageMask(plazaRings, "evenodd", 1024);
+const stairMask = coverageMask([...campusStairs.footprints, kaneLandingBoundary], "nonzero", 2048);
+
+function trimUnderPaving(terrain, masonry, clearPlaza = true, clearPool = false) {
     const finish = terrain.onBeforeCompile;
     const cacheKey = terrain.customProgramCacheKey();
-    terrain.customProgramCacheKey = () => `${cacheKey}:plaza-cut:${clearEntry}:${clearPool}`;
+    terrain.customProgramCacheKey = () => `${cacheKey}:paving-cut:${clearPlaza}:${clearPool}`;
     terrain.onBeforeCompile = function (shader) {
         finish.call(this, shader);
         shader.uniforms.plazaCut = { value: plazaMask.texture };
         shader.uniforms.plazaMin = { value: plazaMask.min };
         shader.uniforms.plazaSize = { value: plazaMask.size };
+        shader.uniforms.stairCut = { value: stairMask.texture };
+        shader.uniforms.stairMin = { value: stairMask.min };
+        shader.uniforms.stairSize = { value: stairMask.size };
         const ground = masonry ? "vBW.xz" : "campusPosition.xz";
         shader.fragmentShader = shader.fragmentShader
             .replace("#include <common>", `#include <common>
                 uniform sampler2D plazaCut;
                 uniform vec2 plazaMin;
-                uniform vec2 plazaSize;`)
+                uniform vec2 plazaSize;
+                uniform sampler2D stairCut;
+                uniform vec2 stairMin;
+                uniform vec2 stairSize;`)
             .replace("#include <color_fragment>", `
                 #include <color_fragment>
-                vec2 squareUV = (${ground} - plazaMin) / plazaSize;
-                if (all(greaterThan(squareUV, vec2(0.0))) && all(lessThan(squareUV, vec2(1.0)))
-                    && texture2D(plazaCut, squareUV).a > 0.72) discard;
-                ${clearPool ? `if (distance(${ground}, vec2(114.214, 220.067)) < 28.90) discard;` : ""}
-                ${clearEntry ? `
-                    vec2 entry = ${ground} - vec2(${librarySteps.x}, ${librarySteps.z});
-                    float depth = dot(entry, vec2(${libraryDX.toFixed(6)}, ${libraryDZ.toFixed(6)}));
-                    float across = abs(dot(entry, vec2(${-libraryDZ.toFixed(6)}, ${libraryDX.toFixed(6)})));
-                    if (depth > ${libraryApproachStart} && depth < ${librarySteps.run - 0.025}
-                        && across < ${libraryApproachWidth}) discard;
+                ${clearPlaza ? `
+                    vec2 squareUV = (${ground} - plazaMin) / plazaSize;
+                    if (all(greaterThan(squareUV, vec2(0.0))) && all(lessThan(squareUV, vec2(1.0)))
+                        && texture2D(plazaCut, squareUV).a > 0.72) discard;
                 ` : ""}
+                vec2 stepUV = (${ground} - stairMin) / stairSize;
+                if (all(greaterThan(stepUV, vec2(0.0))) && all(lessThan(stepUV, vec2(1.0)))
+                    && texture2D(stairCut, stepUV).a > 0.72) discard;
+                ${clearPool ? `if (distance(${ground}, vec2(114.214, 220.067)) < 28.90) discard;` : ""}
             `);
     };
 }
@@ -2087,7 +2014,7 @@ function buildObelisk() {
     shaft.rotation.y = Math.PI / 4 + 0.15; shaft.position.y = PH - 0.2 + TIPH + SH / 2;
     for (const m of [pyr, tip, shaft]) { m.castShadow = true; m.receiveShadow = true; g.add(m); }
     const apron = box(7.0, 0.18, 7.0, 0, 0, 0, material(0xb8ae9f), g, false);
-    apron.rotation.y = -KANE_ANGLE;
+    apron.rotation.y = -Math.atan2(0.204, 0.979);
     g.position.set(OBELISK.x, gy, OBELISK.z);
     return g;
 }
@@ -2277,44 +2204,6 @@ function prepareBridges(meshes) {
         return undefined;
     };
 }
-function buildKaneStairs() {
-    const positions = [], indices = [];
-    const mat = new THREE.MeshStandardMaterial({ color: 0xbeb7a9, roughness: 0.95, side: THREE.DoubleSide });
-    for (const stair of [KANE_STAIRS, KANE_EXT]) {
-        const quad = (s0, s1, h0, h1) => {
-            const first = positions.length / 3;
-            for (const [u, s, h] of [[0, s0, h0], [stair.L, s0, h0], [stair.L, s1, h1], [0, s1, h1]]) {
-                const [x, z] = stairPt(stair, u, s);
-                positions.push(x, stairBase(stair, u) + h, z);
-            }
-            indices.push(first, first + 1, first + 2, first, first + 2, first + 3);
-        };
-        for (let i = 0; i < KANE_TREADS; i++) {
-            const front = -KANE_WIDTH / 2 + (i + 1) * KANE_WIDTH / KANE_TREADS;
-            const back = front - KANE_WIDTH / KANE_TREADS;
-            const height = (KANE_TREADS - i) * KANE_RISE;
-            quad(back, front, height, height);
-            quad(front, front, height - KANE_RISE, height);
-        }
-    }
-    const geometry = new THREE.BufferGeometry();
-    geometry.setAttribute("position", new THREE.Float32BufferAttribute(positions, 3));
-    geometry.setIndex(indices);
-    geometry.computeVertexNormals();
-    const steps = new THREE.Mesh(geometry, mat);
-    steps.name = "Red Square · continuous concrete steps";
-    steps.receiveShadow = true;
-    return steps;
-}
-let _stairTex;
-function stairTexture() {
-    if (_stairTex) return _stairTex;
-    const c = document.createElement("canvas"); c.width = c.height = 64;
-    const x = c.getContext("2d"); x.fillStyle = "#fff"; x.fillRect(0, 0, 64, 64);
-    x.fillStyle = "rgba(90,85,78,0.35)"; for (let i = 0; i < 64; i += 16) x.fillRect(0, i, 64, 2);
-    _stairTex = new THREE.CanvasTexture(c); _stairTex.colorSpace = THREE.SRGBColorSpace; _stairTex.wrapS = _stairTex.wrapT = THREE.RepeatWrapping;
-    return _stairTex;
-}
 
 {
     const loader = new GLTFLoader();
@@ -2327,7 +2216,6 @@ function stairTexture() {
     const campus = gltf.scene;
     applyMeasuredBuildingHeights(campus, GRID);
     const meshes = campusMeshes(campus);
-    WST.on = true;
     const fieldElevation = surveyedTerrain ? groundAt(stadiumX, stadiumZ) + 0.06 : originalFieldElevation;
     if (surveyedTerrain) {
         stadiumPlayingHeight = fieldElevation;
@@ -2377,11 +2265,7 @@ function stairTexture() {
                 uv[i * 2] = v.x / 2.4; uv[i * 2 + 1] = v.z / 2.4;
                 const originalGround = Hb(v.x, v.z);
                 if (Math.abs(v.y - originalGround) < 2) {
-                    // The stair meshes supply the treads. The surrounding terrain follows the ramp.
-                    const apronGround = kaneApronHeight(v.x, v.z, originalGround);
-                    const stairGround = westStairH(v.x, v.z, apronGround, false);
-                    const plazaGround = kaneStairH(v.x, v.z, stairGround, false);
-                    v.y = libraryApproachHeight(v.x, v.z, plazaGround) + layer;
+                    v.y = terrainHeight(v.x, v.z) + layer;
                     v.applyMatrix4(inv);
                     p.setXYZ(i, v.x, v.y, v.z);
                 }
@@ -2418,7 +2302,7 @@ function stairTexture() {
                     color, roughness: 0.95, depthWrite: name === "Ground"
                 }), name, bias);
             if (brick || /Ground|Grass|Road|Paving|Walk/.test(name)) {
-                trimUnderPaving(o.material, brick, name === "Ground" || name === "Grass");
+                trimUnderPaving(o.material, brick);
             }
             o.renderOrder = -100 + rank;
             o.receiveShadow = true;
@@ -2441,6 +2325,9 @@ function stairTexture() {
         if (/^(Leaves|Blossom)$/.test(name)) leafMeshes.push(o);
         if (name === "Trunk") trunkMeshes.push(o);
         if (name === "DarkGlass") removeOriginalStadiumDisplay(o);
+        if (name === "StepStone" || name === "Concrete") {
+            sinkComponents(o, bounds => isReplacedStair(name, bounds));
+        }
         if (surveyedTerrain && name === "Foundation") seatFoundations(o);
         if (surveyedTerrain) fitStadiumBowl(o, fieldElevation);
         if (SINK_FLAT.test(name)) sinkFlatSlabs(o);
@@ -2468,22 +2355,22 @@ function stairTexture() {
     buildSuzzalloExterior(scene, campus);
     buildRainierBuildings(scene, campus);
     buildDennyDetails(scene);
-    buildLibrarySteps(scene);
     buildStadiumField(scene, fieldElevation);
     buildStadiumStructure(fieldElevation);
     const surroundings = await contextData;
     if (surroundings) campusContext = buildCampusContext(scene, surroundings,
         (x, z) => surveyedTerrain?.sample(x, z) ?? Hb(x, z), flagAt);
     buildCampusFurniture(scene, H, solidAt);
-    scene.add(buildKaneStairs());
+    campusStairs.addTo(scene);
     scene.add(buildObelisk());
     scene.add(buildKaneRoof());
 
     // ---- Overlay-pass additions: brick patches, plaza seams, Kane roof volumes, tall west stairs ----
     const _bias = 0.29, _bump = sh => { sh.vertexShader = sh.vertexShader.replace("#include <project_vertex>", "vec4 mvPosition = modelViewMatrix * vec4( transformed, 1.0 ); mvPosition.xyz *= (1.0 - " + _bias.toFixed(3) + " / max(length(mvPosition.xyz), 1.0)); gl_Position = projectionMatrix * mvPosition;"); };
     function brickPatch(poly) {
-        const patch = new THREE.Mesh(pavingSurface([poly], plazaPavingHeight, 4),
+        const patch = new THREE.Mesh(pavingSurface([poly], terrainHeight, 4),
             brickMat(0xa3867b, 0.18, { depthWrite: false }));
+        trimUnderPaving(patch.material, true, false);
         patch.renderOrder = -86.6;
         patch.receiveShadow = true;
         patch.userData.mat = "BrickPatch";
@@ -2495,32 +2382,16 @@ function stairTexture() {
     // Front of Suzzallo: brick right up to the wall, no lawn strips.
     brickPatch(P([[745, 440], [800, 440], [812, 580], [796, 690], [755, 690], [730, 570]]));
     brickPatch(P([[700, 680], [792, 672], [806, 722], [742, 735], [700, 720]]));
-    const apron = new THREE.Mesh(libraryApronSurface((x, z) => libraryApproachHeight(x, z, groundAt(x, z)) - 0.08),
+    const apron = new THREE.Mesh(libraryApronSurface(terrainHeight),
         brickMat(0xa3867b, 0.16, { depthWrite: false }));
+    trimUnderPaving(apron.material, true, false);
     apron.receiveShadow = true;
     apron.renderOrder = -100 + 14.1;
     apron.userData.mat = "BrickPatch";
     scene.add(apron);
-    const entryPoint = (depth, across) => [
-        librarySteps.x + depth * libraryDX - across * libraryDZ,
-        librarySteps.z + depth * libraryDZ + across * libraryDX
-    ];
-    const entryFootprint = [
-        entryPoint(libraryApproachStart - 0.2, -libraryApproachWidth - 0.2),
-        entryPoint(librarySteps.run + 0.05, -libraryApproachWidth - 0.2),
-        entryPoint(librarySteps.run + 0.05, libraryApproachWidth + 0.2),
-        entryPoint(libraryApproachStart - 0.2, libraryApproachWidth + 0.2)
-    ];
-    const entryHeight = (x, z) => libraryApproachHeight(x, z, groundAt(x, z)) - 0.13;
-    const entry = new THREE.Mesh(pavingSurface([entryFootprint], entryHeight, 5),
-        material(0xb6a895, { roughness: 0.92 }));
-    entry.name = "Suzzallo Library · stone entry apron";
-    entry.userData.mat = "StoneEdge";
-    entry.renderOrder = -85.3;
-    entry.receiveShadow = true;
-    scene.add(entry);
-    const redSquare = new THREE.Mesh(redSquareSurface(plazaPavingHeight),
+    const redSquare = new THREE.Mesh(redSquareSurface(terrainHeight),
         brickMat(0xa3867b, 0));
+    trimUnderPaving(redSquare.material, true, false);
     redSquare.receiveShadow = true;
     redSquare.renderOrder = -100 + 14.25;
     redSquare.userData.mat = "BrickPatch";
@@ -2532,8 +2403,9 @@ function stairTexture() {
         kaneApronPoint(kaneFacadeWidth + KANE_APRON_SIDE_BLEND, KANE_APRON_LOW_EDGE),
         kaneApronPoint(-KANE_APRON_SIDE_BLEND, KANE_APRON_LOW_EDGE)
     ];
-    const kaneApron = new THREE.Mesh(pavingSurface([apronBoundary], H, 5),
+    const kaneApron = new THREE.Mesh(pavingSurface([apronBoundary], terrainHeight, 5),
         brickMat(0xa3867b, 0.26, { depthWrite: false }));
+    trimUnderPaving(kaneApron.material, true, false);
     kaneApron.name = "Kane Hall · sloped brick approach";
     kaneApron.receiveShadow = true;
     kaneApron.renderOrder = redSquare.renderOrder + 0.1;
@@ -2548,7 +2420,7 @@ function stairTexture() {
             const L = Math.hypot(B[0] - A[0], B[1] - A[1]), n = Math.max(1, Math.ceil(L / 2.5)), nx = -(B[1] - A[1]) / L * hw, nz = (B[0] - A[0]) / L * hw;
             let prev = -1;
             for (let i = 0; i <= n; i++) {
-                const x = A[0] + (B[0] - A[0]) * i / n, z = A[1] + (B[1] - A[1]) * i / n, y = plazaPavingHeight(x, z) + 0.07;
+                const x = A[0] + (B[0] - A[0]) * i / n, z = A[1] + (B[1] - A[1]) * i / n, y = terrainHeight(x, z) + 0.06;
                 const k = pos.length / 3; pos.push(x + nx, y, z + nz, x - nx, y, z - nz);
                 if (prev >= 0) idx.push(prev, k, prev + 1, prev + 1, k, k + 1);
                 prev = k;
@@ -2574,50 +2446,79 @@ function stairTexture() {
             m.position.y = 65.5; m.castShadow = true; m.receiveShadow = true; scene.add(m);
         }
     }
-    // One flight on the grass slope behind Kane and Odegaard: 10 steps, a ~5 ft landing, then 15 steps (6 in risers).
+    // Kane Hall has an open cast-concrete loggia over a level entry landing.
+    // Its bundled wall and pier feet were set at 50.36 m, above the surveyed
+    // paving. Seat those original feet instead of hiding the arcade with a wall.
     {
-        const S = WST, mat = new THREE.MeshStandardMaterial({ color: 0xc4beb2, roughness: 0.9, map: stairTexture() });
-        const lo = groundAt((S.xa + S.xb) / 2, S.z1 + 0.5); S.lo = lo;
-        const put = (d0, d1, top) => {
-            const hgt = top - lo + 0.9;
-            const m = new THREE.Mesh(new THREE.BoxGeometry(S.xb - S.xa, hgt, d1 - d0 + 0.02), mat);
-            m.position.set((S.xa + S.xb) / 2, top - hgt / 2, S.z1 - (d0 + d1) / 2); m.castShadow = true; m.receiveShadow = true; scene.add(m);
-        };
-        for (let k = 0; k < WST_FIRST; k++) put(k * S.tread, (k + 1) * S.tread, lo + (k + 1) * STEP_R);
-        put(WST_FIRST * S.tread, WST_FIRST * S.tread + S.land, lo + WST_FIRST * STEP_R);
-        for (let k = 0; k < WST_SECOND; k++) { const d0 = WST_FIRST * S.tread + S.land + k * S.tread; put(d0, d0 + S.tread, lo + (WST_FIRST + 1 + k) * STEP_R); }
-        put(S.L, S.L + S.top, lo + (WST_FIRST + WST_SECOND) * STEP_R);
-    }
+        const bottom = 50.361;
+        const point = new THREE.Vector3();
+        const inverse = new THREE.Matrix4();
+        for (const shell of meshes) {
+            const layer = shell.userData.mat;
+            if (layer !== "Precast" && layer !== "BrickBuff") continue;
+            shell.updateWorldMatrix(true, false);
+            inverse.copy(shell.matrixWorld).invert();
+            const geometry = shell.geometry;
+            const positions = geometry.attributes.position;
+            let seated = false;
+            for (let i = 0; i < positions.count; i++) {
+                point.fromBufferAttribute(positions, i).applyMatrix4(shell.matrixWorld);
+                if (Math.abs(point.y - bottom) > 0.045) continue;
+                const dx = point.x - kaneFacadeOrigin.x, dz = point.z - kaneFacadeOrigin.z;
+                const along = dx * kaneAlong.x + dz * kaneAlong.z;
+                const out = dx * kaneOut.x + dz * kaneOut.z;
+                const inEnvelope = layer === "Precast"
+                    ? along > -0.3 && along < kaneFacadeWidth + 1.1 && out >= -0.54 && out < 2.35
+                    : along > -19.1 && along < 58.8 && out > -65.3 && out < 0.16;
+                if (!inEnvelope) continue;
+                const floor = out > -0.55 && along >= -0.7 && along <= 47.25
+                    ? H(...kaneApronPoint(along, Math.max(0.22, out)))
+                    : Math.min(groundAt(point.x, point.z), H(point.x, point.z));
+                if (floor - 0.24 >= point.y) continue;
+                point.y = floor - 0.24;
+                point.applyMatrix4(inverse);
+                positions.setXYZ(i, point.x, point.y, point.z);
+                seated = true;
+            }
+            if (seated) {
+                positions.needsUpdate = true;
+                geometry.computeBoundingBox();
+                geometry.computeBoundingSphere();
+            }
+        }
 
-    // Kane Hall's concrete frame sits in front of deep, divided window bays.
-    {
-        const centers = KANE_PIER_X;
-        const concrete = material(0xc1bcb0);
-        const mullion = material(0xa29c8e);
         const facade = new THREE.Group();
-        facade.name = "Kane Hall · recessed plaza façade";
-        const part = (w, h, d, x, y, setback, mat = concrete) => {
-            const mesh = box(w, h, d, x, y, kaneFront(x) + setback, mat, facade);
+        facade.name = "Kane Hall · grounded Red Square loggia";
+        const concrete = applySurfaceFinish(material(0xb4afa4), "Concrete");
+        const bronze = material(0x54463b);
+        const glass = material(0x2e3f41, { roughness: 0.34, metalness: 0.09 });
+        const part = (width, height, depth, along, y, out, mat = concrete) => {
+            const [x, z] = kaneApronPoint(along, out);
+            const mesh = box(width, height, depth, x, y, z, mat, facade);
             mesh.rotation.y = -KANE_FACADE_ANGLE;
         };
-        const top = 65.85;
-        for (const x of centers) {
-            const base = H(x, kaneFront(x) + 2.3) - 0.15;
-            part(0.88, top - KANE_PASSAGE_CEILING, 2.45, x, (top + KANE_PASSAGE_CEILING) / 2, 1.72);
-            part(0.88, KANE_PASSAGE_CEILING - base, 1.15, x,
-                (base + KANE_PASSAGE_CEILING) / 2, 2.4);
+
+        // Continue the original return edges beneath the glazing to the actual
+        // entry thresholds. Place the frames behind the open colonnade.
+        const bays = [...kanePierOffsets, kaneFacadeWidth + 4.7];
+        for (let i = 1; i < bays.length; i++) {
+            const along = (bays[i - 1] + bays[i]) / 2 - 0.08;
+            const floor = H(...kaneApronPoint(along, 0.34));
+            const head = 54.05;
+            part(2.79, head - floor, 0.093, along, (head + floor) / 2, 0.057, glass);
+            for (const offset of [-1.37, -0.45, 0.45, 1.37]) {
+                part(0.076, head - floor, 0.096, along + offset, (head + floor) / 2, 0.12, bronze);
+            }
+            for (const rail of [floor + 0.17, floor + 1.09, Math.min(floor + 2.85, head - 0.18), head]) {
+                part(2.83, 0.077, 0.094, along, rail, 0.12, bronze);
+            }
         }
-        for (let i = 1; i < centers.length; i++) {
-            const x = (centers[i - 1] + centers[i]) / 2;
-            const sill = 55.25;
-            part(4.26, 0.48, 0.65, x, sill, 0.8);
-            part(0.20, 8.8, 0.36, x - 0.72, sill + 4.4, 0.79, mullion);
-            part(0.20, 8.8, 0.36, x + 0.72, sill + 4.4, 0.79, mullion);
-        }
-        const center = (centers[0] + centers.at(-1)) / 2;
-        const width = kaneFacadeWidth;
-        part(width + 1.0, 0.32, 1.7, center, KANE_PASSAGE_CEILING + 0.16, 0.66);
-        part(width + 1.7, 1.05, 2.65, center, top - 0.52, 1.7);
+        const landing = new THREE.Mesh(pavingSurface([kaneLandingBoundary], H, 5), concrete);
+        landing.name = "Kane Hall · surveyed entry landing";
+        landing.userData.mat = "Paving";
+        landing.receiveShadow = true;
+        landing.renderOrder = -70;
+        facade.add(landing);
         scene.add(facade);
     }
     // Odegaard's east elevation has stacked brick spandrels and inset windows.
@@ -3074,7 +2975,7 @@ function blocked(x, z) {
         z > bounds.maxZ - radius
     ) return true;
 
-    return solidAt(x, z) || solidAt(x + radius, z) || solidAt(x - radius, z)
+    return campusStairs.railAt(x, z, radius) || solidAt(x, z) || solidAt(x + radius, z) || solidAt(x - radius, z)
         || solidAt(x, z + radius) || solidAt(x, z - radius);
 }
 
@@ -3084,9 +2985,14 @@ function solidAt(x, z) {
     return kaneArcadeCollision(x, z) ?? ((flags & 1) !== 0 || onWater || campusContext?.buildingAt(x, z) === true);
 }
 
-// Stops the player walking straight up retaining walls and cliffs.
-function tooSteep(ox, oz, nx, nz) {
-    return H(nx, nz) - H(ox, oz) > 0.75 * Math.hypot(nx - ox, nz - oz) + 0.16;
+function canWalkTo(x, z) {
+    if (blocked(x, z)) return false;
+    const { x: oldX, y: oldY, z: oldZ } = player.position;
+    const support = H(x, z);
+    const rise = support - H(oldX, oldZ);
+    const stepLimit = 0.16 + 0.75 * Math.hypot(x - oldX, z - oldZ);
+    if (rise > stepLimit) return false;
+    return grounded || support <= oldY + 0.02;
 }
 
 function jump() {
@@ -3168,21 +3074,21 @@ function updatePlayer(dt) {
         const dx = moveDirection.x * speed * dt;
         const dz = moveDirection.z * speed * dt;
 
-        // Axis-separated collision allows sliding along walls.
-        if (
-            !blocked(player.position.x + dx, player.position.z) &&
-            !tooSteep(player.position.x, player.position.z, player.position.x + dx, player.position.z)
-        ) {
+        // Test the intended heading across angled treads. Fall back to each
+        // axis to preserve sliding when the player runs alongside a wall.
+        if (canWalkTo(player.position.x + dx, player.position.z + dz)) {
             player.position.x += dx;
-            moving ||= dx !== 0;
-        }
-
-        if (
-            !blocked(player.position.x, player.position.z + dz) &&
-            !tooSteep(player.position.x, player.position.z, player.position.x, player.position.z + dz)
-        ) {
             player.position.z += dz;
-            moving ||= dz !== 0;
+            moving = true;
+        } else {
+            if (dx && canWalkTo(player.position.x + dx, player.position.z)) {
+                player.position.x += dx;
+                moving = true;
+            }
+            if (dz && canWalkTo(player.position.x, player.position.z + dz)) {
+                player.position.z += dz;
+                moving = true;
+            }
         }
 
         const targetAngle = Math.atan2(
@@ -3220,6 +3126,8 @@ function updatePlayer(dt) {
         if (player.position.y - gy > 0.6) {
             grounded = false;
             verticalVelocity = 0;
+        } else if (gy > player.position.y) {
+            player.position.y = gy;
         } else {
             player.position.y += (gy - player.position.y) * Math.min(1, dt * 18);
         }

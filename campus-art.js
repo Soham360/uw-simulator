@@ -590,40 +590,6 @@ export function buildStadiumField(scene, elevation) {
     scene.add(field);
 }
 
-export const librarySteps = {
-    x: 38.97, z: -7.90, base: 48.22, run: 4.5,
-    rise: 0.155, count: 8, bottomWidth: 18.6, topWidth: 15.6
-};
-const enter = new THREE.Vector3(0.9859, 0, 0.1673).normalize();
-const across = new THREE.Vector3(-enter.z, 0, enter.x);
-const stairRotation = new THREE.Quaternion().setFromAxisAngle(normal, Math.atan2(-enter.z, enter.x));
-
-export function libraryStairHeight(x, z, ground) {
-    const sx = x - librarySteps.x, sz = z - librarySteps.z;
-    const depth = sx * enter.x + sz * enter.z;
-    const offset = Math.abs(sx * across.x + sz * across.z);
-    if (depth <= 0 || depth >= librarySteps.run) return ground;
-    const tread = Math.floor(depth / librarySteps.run * librarySteps.count);
-    const width = THREE.MathUtils.lerp(librarySteps.bottomWidth, librarySteps.topWidth, tread / librarySteps.count);
-    if (offset > width / 2) return ground;
-    return librarySteps.base + (tread + 1) * librarySteps.rise;
-}
-
-export function buildLibrarySteps(scene) {
-    const stairs = [];
-    const { x, z, base, run, rise, count, bottomWidth, topWidth } = librarySteps;
-    for (let tread = 0; tread < count; tread++) {
-        const u = run / count * (tread + 0.5);
-        const thickness = (tread + 1) * rise + 0.25;
-        stairs.push({
-            position: [x + enter.x * u, base - 0.25 + thickness / 2, z + enter.z * u],
-            rotation: stairRotation,
-            scale: [run / count + 0.018, thickness, THREE.MathUtils.lerp(bottomWidth, topWidth, tread / count)]
-        });
-    }
-    instances(scene, unitBox, 0xbeb4a2, stairs).name = "Suzzallo Library · entry stair flight";
-}
-
 const mapColors = {
     Water: "#5f8388", PoolWater: "#345958", Road: "#8a8b84", Walk: "#e2d6bf",
     Grass: "#789565", ShoreGrass: "#6e8863", Wetland: "#647d65", ShoreSand: "#b2a082",

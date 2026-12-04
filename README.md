@@ -36,8 +36,8 @@ The [full campus model](https://uw.arch.songming.org/) and its [aerial, Suzzallo
 
 | Area | In the simulator |
 | --- | --- |
-| Red Square and Suzzallo | The brick plaza and Kane steps meet the measured grade. Suzzallo's west front has the steep green roof, sandstone pinnacles, 35 ft Reading Room windows, carved tracery, and three entrance gables seen from the square. |
-| The Quad | The 29 mapped Yoshino trees have spreading branches and clustered spring blossoms around the brick walks. |
+| Red Square and Suzzallo | The Kane loggia piers meet the entrance landing. The terrace steps and both Suzzallo stair flights connect directly to their approaches. Suzzallo's west front has the steep green roof, sandstone pinnacles, 35 ft Reading Room windows, carved tracery, and three entrance gables seen from the square. |
+| The Quad | The two Pierce Lane flights each have three shallow risers and keep the adjacent ramp open. The 29 mapped Yoshino trees have spreading branches and clustered spring blossoms around the brick walks. |
 | Rainier Vista | Drumheller’s basin sits at measured ground level with segmented coping and four jet groups. The photo-referenced Mary Gates and Guggenheim façades have distinct roof profiles and entrances. |
 | Denny Hall | Sandstone bands, a clock face, window surrounds and porch arch trim follow the modeled façade. |
 | Husky Stadium | The field and lower bowl are set to the measured sunken field level of about 9.9 m NAVD88. The mapped field position, north and south cantilever roofs, and upper stands frame the bowl. |
@@ -52,6 +52,8 @@ Additional geographic sources include the UW Facilities inventory for campus tre
 Landmark references include UW’s flowering cherry map, the Society of Architectural Historians’ account of the Drumheller fountain, UW’s Denny Hall entrance photo, and UW Facilities’ historic assessment of Husky Stadium. [Cherry tree map](https://www.washington.edu/cherryblossoms/campus-map-of-cherry-trees/) · [Drumheller Fountain](https://sah-archipedia.org/buildings/WA-01-033-0085-06) · [Denny Hall](https://www.washington.edu/admin/ada/denny.htm) · [Husky Stadium assessment](https://facilities.uw.edu/files/media/husky-stadium-hra.pdf#page=11)
 
 The remodeled elevations were checked against UW's Suzzallo restoration photos, the Mary Gates Hall renovation architect's exterior photographs, and UW Aeronautics & Astronautics’ Guggenheim Hall exterior. Board dimensions come from UW Athletics. [Suzzallo](https://magazine.washington.edu/feature/iconic-suzzallo-library-undergoes-21-5-million-seismic-improvement-and-restoration-project/) · [Mary Gates Hall](https://www.hartmancox.com/mary-gates-hall-university-of-washington) · [Guggenheim Hall](https://www.aa.washington.edu/files/news/Highflight/Highflight_08A.pdf#page=1) · [Husky Stadium video board](https://gohuskies.com/sports/2016/5/23/retake-montlake-day-05)
+
+Red Square and Quad approach stairs share one profile for their drawn treads, approach surfaces, and walking heights. LiDAR provides the landing elevations. Photos and mapped paths inform widths, flight splits, and riser counts. [Kane Hall entrance](https://www.washington.edu/admin/ada/227-l.jpg) · [Kane Hall accessibility](https://eventservices.uw.edu/resources/kane-hall-accessibility/) · [Memorial Way stair photograph](https://facilities.uw.edu/files/media/clf-final_complete-document-compressed.pdf#page=319) · [Suzzallo entrance photograph](https://www.gly.com/uw-seismic-improvements) · [Lower Pierce Lane steps](https://www.openstreetmap.org/way/445396671) · [Upper Pierce Lane steps](https://www.openstreetmap.org/way/343612259)
 
 ## Screenshots from earlier versions
 

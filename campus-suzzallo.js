@@ -1,5 +1,6 @@
 import * as THREE from "three";
-import { applySurfaceFinish, librarySteps } from "./campus-art.js";
+import { applySurfaceFinish } from "./campus-art.js";
+import { librarySteps } from "./campus-stairs.js";
 
 // West wing, measured in the original GLB's local campus meters. The 1925
 // elevation faces Red Square. The 1935 wing along Grant Lane is separate.
@@ -366,12 +367,13 @@ function carveFront() {
         const pt = new THREE.Vector3(x, y, z).sub(center);
         return [pt.dot(across), y, pt.dot(front)];
     };
-    const stepAngle = Math.atan2(0.1673, 0.9859);
-    const stepDir = [Math.cos(stepAngle), Math.sin(stepAngle)];
-    const railHeight = (depth, distance) => railA(
-        librarySteps.x + stepDir[0] * depth - stepDir[1] * distance,
-        librarySteps.z + stepDir[1] * depth + stepDir[0] * distance,
-        librarySteps.base + depth / librarySteps.run * librarySteps.rise * librarySteps.count
+    const { start, end, sections, levels } = librarySteps;
+    const run = Math.hypot(end[0] - start[0], end[1] - start[1]);
+    const stepX = (end[0] - start[0]) / run, stepZ = (end[1] - start[1]) / run;
+    const railHeight = (depth, distance, rise) => railA(
+        start[0] + stepX * depth - stepZ * distance,
+        start[1] + stepZ * depth + stepX * distance,
+        THREE.MathUtils.lerp(levels[0], levels[1], rise)
     );
     const railRod = (a, b) => {
         const length = Math.hypot(b[2] - a[2], b[1] - a[1]);
@@ -390,12 +392,20 @@ function carveFront() {
         }
         rail.dispose();
     };
-    for (const offset of [-2.34, 2.34]) {
-        const a = railHeight(0.3, offset), b = railHeight(librarySteps.run - 0.3, offset);
-        railRod([a[0], a[1] + 0.92, a[2]], [b[0], b[1] + 0.92, b[2]]);
-        for (const depth of [0.33, 1.63, 2.93, librarySteps.run - 0.32]) {
-            const [t, y, d] = railHeight(depth, offset);
-            box(bronze, t, y + 0.49, d, 0.08, 0.88, 0.08);
+    const count = sections.reduce((sum, [steps]) => sum + steps, 0);
+    for (const offset of librarySteps.rails) {
+        let depth = 0, rise = 0;
+        for (const [steps, fraction] of sections) {
+            const length = run * fraction;
+            const a = railHeight(depth, offset, rise);
+            const b = railHeight(depth + length, offset, rise + steps / count);
+            railRod([a[0], a[1] + 0.94, a[2]], [b[0], b[1] + 0.94, b[2]]);
+            for (const t of [0.12, 0.64]) {
+                const [x, y, d] = railHeight(depth + t * length, offset, rise + t * steps / count);
+                box(bronze, x, y + 0.47, d, 0.08, 0.94, 0.08);
+            }
+            depth += length;
+            rise += steps / count;
         }
     }
     return surfaces;
