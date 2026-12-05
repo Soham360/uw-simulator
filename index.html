@@ -2154,10 +2154,27 @@ function fitStadiumBowl(object, fieldElevation) {
     object.geometry.computeBoundingSphere();
 }
 
+function seatFoundations(object) {
+    object.updateWorldMatrix(true, false);
+    const positions = object.geometry.attributes.position;
+    const vertex = new THREE.Vector3();
+    const inverse = object.matrixWorld.clone().invert();
+    for (let i = 0; i < positions.count; i++) {
+        vertex.fromBufferAttribute(positions, i).applyMatrix4(object.matrixWorld);
+        if (vertex.y > Hb(vertex.x, vertex.z) + 0.12) continue;
+        const target = groundAt(vertex.x, vertex.z) - 0.16;
+        if (target >= vertex.y) continue;
+        vertex.y = target;
+        vertex.applyMatrix4(inverse);
+        positions.setXYZ(i, vertex.x, vertex.y, vertex.z);
+    }
+    positions.needsUpdate = true;
+}
+
 // Extend exterior wall feet into the surveyed ground without moving their
 // roof or glazing heights. Only components with an original ground contact
 // qualify, so cantilevers, roof structures and true openings retain clearance.
-const SUPPORTS = /^(Foundation|BrickRed|BrickBuff|BrickUmber|Precast|LightStone|Concrete|DennySandstone|HousingConcrete|AlderConcrete|AlderBrick|BridgePier|Trunk)$/;
+const SUPPORTS = /^(BrickRed|BrickBuff|BrickUmber|Precast|LightStone|Concrete|DennySandstone|HousingConcrete|AlderConcrete|AlderBrick|BridgePier|Trunk)$/;
 function seatWallFeet(object, name) {
     const { root, boxes, p } = meshComponents(object);
     const vertex = new THREE.Vector3();
@@ -2334,6 +2351,7 @@ function prepareBridges(meshes) {
         if (name === "StepStone" || name === "Concrete" || name === "Metal") {
             sinkComponents(o, bounds => isReplacedStair(name, bounds));
         }
+        if (surveyedTerrain && name === "Foundation") seatFoundations(o);
         if (surveyedTerrain && SUPPORTS.test(name)) seatWallFeet(o, name);
         if (surveyedTerrain) fitStadiumBowl(o, fieldElevation);
         if (SINK_FLAT.test(name)) sinkFlatSlabs(o);
