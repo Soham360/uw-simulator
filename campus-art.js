@@ -243,7 +243,7 @@ function buildCherryGrove(scene, heightAt, name, trees, palette, seed) {
             });
         }
     }
-    instances(grove, unitBranch, 0x574036, branches);
+    instances(grove, unitBranch, 0x574036, branches).userData.solid = true;
     instances(grove, bloomBough, 0xffffff, boughs);
     instances(grove, bloomTip, 0xffffff, tips, false);
     instances(grove, fallenPetal, 0xffffff, petals, false);
@@ -322,7 +322,7 @@ export function buildCampusTreeBatches(scene, trees) {
     }
 
     for (const { trunks, crowns, firs } of tiles.values()) {
-        instances(canopy, unitBranch, 0x695242, trunks);
+        instances(canopy, unitBranch, 0x695242, trunks).userData.solid = true;
         if (crowns.length) instances(canopy, bloomBough, 0xffffff, crowns);
         if (firs.length) instances(canopy, evergreenTip, 0xffffff, firs);
     }
@@ -454,6 +454,7 @@ export function buildFountainGardens(scene, heightAt) {
         applySurfaceFinish(new THREE.MeshStandardMaterial({ color: 0xc2b8a7, roughness: 0.96 }), "Walk")
     );
     walk.receiveShadow = true;
+    walk.userData.solid = false;
     gardens.add(walk);
     const plantings = [], roses = [];
     const foliage = [0x365136, 0x486440, 0x507345, 0x617747];
@@ -463,6 +464,7 @@ export function buildFountainGardens(scene, heightAt) {
     for (const boundary of fountainBeds) {
         const bed = new THREE.Mesh(pavingSurface([boundary], (x, z) => heightAt(x, z) + 0.057, 3), soil);
         bed.receiveShadow = true;
+        bed.userData.solid = false;
         gardens.add(bed);
 
         const xRange = boundary.map(point => point[0]);

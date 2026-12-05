@@ -240,6 +240,7 @@ function buildContextTrees(data, groundAt) {
     const bark = new THREE.MeshStandardMaterial({ color: 0x605544, roughness: 0.96 });
     const foliage = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.96, flatShading: true });
     const trunks = new THREE.InstancedMesh(trunkSize, bark, data.trees.length);
+    trunks.userData.solid = true;
     const dummy = new THREE.Object3D();
 
     data.trees.forEach(([x, z, height, kind], i) => {

@@ -97,6 +97,7 @@ function addInstances(group, name, parts, placements, material, heightAt, isBloc
     for (const points of tiles.values()) {
         const mesh = new THREE.InstancedMesh(geometry, material, points.length);
         mesh.name = name;
+        mesh.userData.solid = true;
         mesh.receiveShadow = true;
         for (const [index, [x, y, z, angle]] of points.entries()) {
             instance.position.set(x, y, z);

@@ -130,6 +130,7 @@ function flightFrom(spec, groundAt) {
         geometry.addGroup(apronStart, positions.length / 3 - apronStart, spec.brickApproach ? 1 : 0);
         const object = new THREE.Mesh(geometry, [concrete, brickLanding]);
         object.name = name;
+        object.userData.solid = false; // The treads and side walls use the shared height profile.
         object.receiveShadow = true;
         object.castShadow = true;
         if (spec.buildRails) {
@@ -156,7 +157,8 @@ function flightFrom(spec, groundAt) {
                     const posts = Math.ceil(length / 1.65);
                     for (let post = 0; post < posts; post++) {
                         const top = top0.clone().lerp(top1, (post + 0.25) / posts);
-                        member(top.clone().addScaledVector(up, -0.96), top, 0.028);
+                        const floor = surfaceAt(top.x, top.z, groundAt(top.x, top.z), true);
+                        member(new THREE.Vector3(top.x, floor - 0.045, top.z), top, 0.028);
                     }
                     d += length;
                     level = next;
@@ -196,12 +198,18 @@ const mappedFlights = [
         sections: [[3, 1]], levels: [50.57, 50.81], approach: [0.85, 1.05], brickApproach: true },
     { name: "Pierce Lane · upper three steps", start: [88.47, -99.78], end: [89.76, -101.07], width: 3.2,
         sections: [[3, 1]], levels: [50.94, 51.11], approach: [0.85, 0.85], brickApproach: true },
+    { name: "Pierce Lane · Quad northeast stairs", start: [217.19, -227.12], end: [227.65, -237.31], width: 2.65,
+        sections: [[10, 4.66 / 14.61], [0, 3.31 / 14.61], [16, 6.64 / 14.61]],
+        levels: [52.34, 55.05], approach: [1.25, 1.35], rails: [-1.27, 1.27], buildRails: true },
     { name: "Odegaard · west steps to Red Square", start: [-75.81, -28.93], end: [-65.79, -28.65], width: 15,
-        sections: [[10, 0.45], [0, 0.1], [10, 0.45]], approach: [1.2, 2.45] },
+        sections: [[10, 0.45], [0, 0.1], [10, 0.45]], approach: [1.2, 2.45], rails: [-1.45, 1.45], buildRails: true },
     { name: "Odegaard · brick terrace steps", start: [-52.92, -41.62], end: [-52.89, -50.31], width: 3.08,
-        sections: [[6, 1]], approach: [1, 1.2] },
+        sections: [[6, 1]], approach: [1, 1.2], rails: [-1.38, 1.38], buildRails: true },
     { name: "Gerberding · Red Square steps", start: [28.29, 36.84], end: [26.67, 33.54], width: 3.02,
-        sections: [[5, 1]], approach: [0.95, 0.9] },
+        sections: [[5, 1]], approach: [0.95, 0.9], rails: [-1.35, 1.35], buildRails: true },
+    { name: "Meany · north service court stairs", start: [-67.24, 14.30], end: [-67.32, -1.35], width: 2.45,
+        sections: [[16, 0.28], [0, 0.07], [15, 0.25], [0, 0.08], [16, 0.32]],
+        approach: [1.25, 1.80], rails: [-1.15, 1.15], buildRails: true },
     { name: "Meany · George Washington Lane steps", start: [-53.33, 57.24], end: [-53.28, 35.86], width: 3.25,
         sections: [[14, 0.46], [0, 0.08], [14, 0.46]], approach: [1.25, 1.25] }
 ];
@@ -223,11 +231,27 @@ export function createCampusStairs(groundAt) {
 // These simplified GLB pieces sit where the measured stair flights replace
 // them. Other StepStone and Concrete geometry belongs to building entries.
 const replacedComponents = {
-    StepStone: [[75.74, -87.18], [89.10, -100.45], [-70.78, -28.76], [-52.89, -46.00], [27.45, 35.19]],
+    StepStone: [[75.74, -87.18], [89.10, -100.45], [-70.78, -28.76], [-52.89, -46.00], [-45.89, -82.26], [27.45, 35.19], [-70.21, 9.38]],
     Concrete: [[41.03, -7.90]]
 };
 
+// Centerlines from the surveyed campus paths. Paint them directly into the
+// ground cover so stair aprons never lead into a stripe of lawn.
+export const mappedWalkways = [
+    { name: "Walk", width: 3.4, points: [[72.1, -83.58], [76.80, -88.24], [83.91, -95.28], [89.76, -101.07], [94.71, -105.96]] },
+    { name: "Walk", width: 2.25, points: [[65.49, -85.9], [73.81, -94.04], [79.50, -99.65], [90.15, -110.11]] },
+    { name: "Walk", width: 2.1, points: [[79.5, -99.65], [83.91, -95.28]] },
+    { name: "Walk", width: 2.25, points: [[90.15, -110.11], [94.71, -105.96]] },
+    { name: "Walk", width: 2.65, points: [[213.73, -223.76], [217.19, -227.12], [227.65, -237.31], [231.24, -241.09]] }
+];
+
 export function isReplacedStair(material, bounds) {
     const x = (bounds.x0 + bounds.x1) / 2, z = (bounds.z0 + bounds.z1) / 2;
+    if (material === "Metal") {
+        // Handrails attached to the retired west plaza and Gerberding steps.
+        return (x > -76 && x < -65.7 && z > -30.5 && z < -27.1 && bounds.y0 > 45 && bounds.y1 < 48.1)
+            || (x > -54.5 && x < -51.4 && z > -50.5 && z < -41.5 && bounds.y0 > 47.9 && bounds.y1 < 49.8)
+            || (x > 25.3 && x < 29.7 && z > 32.7 && z < 37.6 && bounds.y0 > 46.9 && bounds.y1 < 48.5);
+    }
     return replacedComponents[material]?.some(([cx, cz]) => Math.hypot(cx - x, cz - z) < 0.36) ?? false;
 }

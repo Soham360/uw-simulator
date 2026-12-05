@@ -1,5 +1,6 @@
 import * as THREE from "three";
 import { applySurfaceFinish } from "./campus-art.js";
+import { mappedWalkways } from "./campus-stairs.js";
 
 const tileCells = 40;
 const point = new THREE.Vector3();
@@ -71,6 +72,17 @@ function renderLandCover(grid, layers, colorFor, mobile) {
             ctx.closePath();
         }
         ctx.fill();
+    }
+
+    ctx.lineCap = "round";
+    ctx.lineJoin = "round";
+    for (const { name, width, points } of mappedWalkways) {
+        ctx.strokeStyle = `#${colorFor({ material: { name } }).getHexString()}`;
+        ctx.lineWidth = width;
+        ctx.beginPath();
+        ctx.moveTo(...points[0]);
+        for (const point of points.slice(1)) ctx.lineTo(...point);
+        ctx.stroke();
     }
 
     // A pooled copy gives a cheap conservative test for empty tile extents.

@@ -800,6 +800,7 @@ import {
     drawCampusSurfaces, plazaRings, redSquareSurface, libraryApronSurface, pavingSurface, drumhellerJetBanks,
     buildCampusTreeBatches
 } from "./campus-art.js";
+import { buildCampusCollision } from "./campus-collision.js";
 import { buildCampusContext } from "./campus-context.js";
 import { buildCampusFurniture } from "./campus-furniture.js";
 import { buildDennyDetails } from "./campus-denny.js";
@@ -858,7 +859,7 @@ $("game").appendChild(renderer.domElement);
 
 const clock = new THREE.Clock();
 
-const colliders = [];
+let campusCollision = null;
 const landmarks = [];
 const mapBuildings = [];
 const mapPaths = [];
@@ -981,7 +982,8 @@ function H(x, z) {
     if (stadiumPlayingHeight !== null && insideStadiumField(x, z)) return stadiumPlayingHeight;
     const ground = baseWalkingGrade(x, z);
     const bridge = bridgeHeightAt(x, z);
-    return campusStairs.heightAt(x, z, Math.max(ground, bridge ?? ground));
+    const grade = campusStairs.heightAt(x, z, Math.max(ground, bridge ?? ground));
+    return campusCollision?.treadAt(x, z, grade) ?? grade;
 }
 
 const KANE_FACADE_ANGLE = Math.atan(0.509);
@@ -1152,22 +1154,6 @@ function groupAt(x, y, z, parent = scene) {
     group.position.set(x, y, z);
     parent.add(group);
     return group;
-}
-
-function addCollider(x, z, w, d) {
-    colliders.push({
-        minX: x - w / 2,
-        maxX: x + w / 2,
-        minZ: z - d / 2,
-        maxZ: z + d / 2
-    });
-}
-
-function registerBuilding(x, z, w, d, color = "#8e7567", rot = 0, mw = w, md = d) {
-    const ew = Math.abs(mw * Math.cos(rot)) + Math.abs(md * Math.sin(rot));
-    const ed = Math.abs(mw * Math.sin(rot)) + Math.abs(md * Math.cos(rot));
-    addCollider(x, z, rot ? ew : w, rot ? ed : d);
-    mapBuildings.push({ x, z, w: mw, d: md, color, rot });
 }
 
 function makeBrickTexture(
@@ -2168,21 +2154,41 @@ function fitStadiumBowl(object, fieldElevation) {
     object.geometry.computeBoundingSphere();
 }
 
-function seatFoundations(object) {
-    object.updateWorldMatrix(true, false);
-    const positions = object.geometry.attributes.position;
+// Extend exterior wall feet into the surveyed ground without moving their
+// roof or glazing heights. Only components with an original ground contact
+// qualify, so cantilevers, roof structures and true openings retain clearance.
+const SUPPORTS = /^(Foundation|BrickRed|BrickBuff|BrickUmber|Precast|LightStone|Concrete|DennySandstone|HousingConcrete|AlderConcrete|AlderBrick|BridgePier|Trunk)$/;
+function seatWallFeet(object, name) {
+    const { root, boxes, p } = meshComponents(object);
     const vertex = new THREE.Vector3();
     const inverse = object.matrixWorld.clone().invert();
-    for (let i = 0; i < positions.count; i++) {
-        vertex.fromBufferAttribute(positions, i).applyMatrix4(object.matrixWorld);
-        if (vertex.y > Hb(vertex.x, vertex.z) + 0.12) continue;
-        const target = groundAt(vertex.x, vertex.z) - 0.16;
+    const grounded = new Set();
+    for (let i = 0; i < p.count; i++) {
+        const bounds = boxes.get(root[i]);
+        if (grounded.has(bounds) || bounds.y1 - bounds.y0 < 1.7) continue;
+        // The loggia has a separate photo-matched landing and pier treatment.
+        const kaneFace = (name === "Precast" || name === "BrickBuff")
+            && bounds.x0 >= -43 && bounds.x1 <= 48 && bounds.z0 >= -129 && bounds.z1 <= -46;
+        if (kaneFace) continue;
+        vertex.fromBufferAttribute(p, i).applyMatrix4(object.matrixWorld);
+        if (vertex.y > bounds.y0 + 0.12) continue;
+        const legacy = Hb(vertex.x, vertex.z);
+        const odegaard = vertex.x >= -116 && vertex.x <= -46.6 && vertex.z >= -107.1 && vertex.z <= -42.2
+            && (name === "BrickBuff" || name === "Precast") && Math.abs(vertex.y - 46.75) < 0.12;
+        if (odegaard || (vertex.y >= legacy - 1.5 && vertex.y <= legacy + 0.6)) grounded.add(bounds);
+    }
+    for (let i = 0; i < p.count; i++) {
+        const bounds = boxes.get(root[i]);
+        if (!grounded.has(bounds)) continue;
+        vertex.fromBufferAttribute(p, i).applyMatrix4(object.matrixWorld);
+        if (vertex.y > bounds.y0 + 0.12) continue;
+        const target = terrainHeight(vertex.x, vertex.z) - 0.22;
         if (target >= vertex.y) continue;
         vertex.y = target;
         vertex.applyMatrix4(inverse);
-        positions.setXYZ(i, vertex.x, vertex.y, vertex.z);
+        p.setXYZ(i, vertex.x, vertex.y, vertex.z);
     }
-    positions.needsUpdate = true;
+    p.needsUpdate = true;
 }
 
 function prepareBridges(meshes) {
@@ -2325,10 +2331,10 @@ function prepareBridges(meshes) {
         if (/^(Leaves|Blossom)$/.test(name)) leafMeshes.push(o);
         if (name === "Trunk") trunkMeshes.push(o);
         if (name === "DarkGlass") removeOriginalStadiumDisplay(o);
-        if (name === "StepStone" || name === "Concrete") {
+        if (name === "StepStone" || name === "Concrete" || name === "Metal") {
             sinkComponents(o, bounds => isReplacedStair(name, bounds));
         }
-        if (surveyedTerrain && name === "Foundation") seatFoundations(o);
+        if (surveyedTerrain && SUPPORTS.test(name)) seatWallFeet(o, name);
         if (surveyedTerrain) fitStadiumBowl(o, fieldElevation);
         if (SINK_FLAT.test(name)) sinkFlatSlabs(o);
         o.material = new THREE.MeshStandardMaterial({
@@ -2525,28 +2531,40 @@ function prepareBridges(meshes) {
     {
         const facade = new THREE.Group();
         facade.name = "Odegaard Library · east brick window bays";
-        const brick = material(0x9c806a);
-        const concrete = material(0xb1a38e);
-        for (const [start, end, wallX, count] of [
-            [-95.7, -79.2, -46.72, 5],
-            [-77.8, -57.2, -55.32, 6],
-            [-55.6, -45.0, -58.02, 3]
+        const brick = applySurfaceFinish(material(0x9c806a), "BrickBuff");
+        const concrete = applySurfaceFinish(material(0xb1a38e), "Precast");
+        for (const [start, end, wallX, count, entry] of [
+            [-95.7, -79.2, -46.72, 5, true],
+            [-77.8, -57.2, -55.32, 6, false],
+            [-55.6, -45.0, -58.02, 3, false]
         ]) {
             const bay = (end - start) / count;
             for (let i = 0; i <= count; i++) {
                 const z = start + i * bay;
                 const x = wallX + 0.36 - (z - start) * 0.008;
-                box(0.55, 11.55, 0.32, x, 55.78, z, brick, facade);
+                const floor = Math.min(terrainHeight(x, z), terrainHeight(x + 0.27, z)) - 0.24;
+                const cornice = 61.555;
+                box(0.55, cornice - floor, 0.32, x, (cornice + floor) / 2, z, brick, facade);
                 if (i === count) continue;
-                for (const y of [51.65, 55.72, 59.79]) {
-                    box(0.70, 2.18, bay, x - 0.25, y, z + bay / 2, brick, facade);
-                    box(0.75, 0.24, bay, x - 0.24, y + 1.2, z + bay / 2, concrete, facade);
+                for (const y of [51.74, 56.75, 61.39]) {
+                    box(0.70, 0.58, bay, x - 0.25, y, z + bay / 2, concrete, facade);
+                    if (!entry && y < 60) {
+                        box(0.58, 1.05, bay * 0.74, x - 0.31, y + 0.76, z + bay / 2, brick, facade);
+                    }
                 }
             }
         }
         scene.add(facade);
     }
     scene.add(campus);
+    campusCollision = buildCampusCollision(scene, terrainHeight, mesh => {
+        const { mat, solid } = mesh.userData;
+        if (solid !== undefined) return solid;
+        if (mesh === sky || mesh.isInstancedMesh || mat in PAVED) return false;
+        if (["BrickPatch", "Seam", "Water", "PoolWater", "BridgeDeck", "Leaves"].includes(mat)) return false;
+        return !mesh.name.startsWith("University District · 3DEP") &&
+            mesh.parent?.name !== "UW Seattle · 2021 USGS LiDAR terrain";
+    }, (mesh, x, z) => mesh.userData.mat === "Precast" && kaneArcadeCollision(x, z, 50) !== null);
     tileCampus(campus);
 }
 
@@ -2965,7 +2983,7 @@ function updateGeese(dt) {
    COLLISION AND MOVEMENT
    ========================================================= */
 
-function blocked(x, z) {
+function blocked(x, z, feet = H(x, z)) {
     const radius = 0.4;
 
     if (
@@ -2976,7 +2994,8 @@ function blocked(x, z) {
     ) return true;
 
     return campusStairs.railAt(x, z, radius) || solidAt(x, z) || solidAt(x + radius, z) || solidAt(x - radius, z)
-        || solidAt(x, z + radius) || solidAt(x, z - radius);
+        || solidAt(x, z + radius) || solidAt(x, z - radius)
+        || campusCollision?.intersects(x, z, feet, radius);
 }
 
 function solidAt(x, z) {
@@ -2985,14 +3004,18 @@ function solidAt(x, z) {
     return kaneArcadeCollision(x, z) ?? ((flags & 1) !== 0 || onWater || campusContext?.buildingAt(x, z) === true);
 }
 
+function standingHeight(x, z, ceiling) {
+    const ground = H(x, z);
+    return campusCollision?.landingAt(x, z, ground, ceiling) ?? ground;
+}
+
 function canWalkTo(x, z) {
-    if (blocked(x, z)) return false;
     const { x: oldX, y: oldY, z: oldZ } = player.position;
-    const support = H(x, z);
-    const rise = support - H(oldX, oldZ);
-    const stepLimit = 0.16 + 0.75 * Math.hypot(x - oldX, z - oldZ);
-    if (rise > stepLimit) return false;
-    return grounded || support <= oldY + 0.02;
+    const support = grounded ? standingHeight(x, z, oldY + 0.04) : H(x, z);
+    const rise = support - standingHeight(oldX, oldZ, oldY + 0.04);
+    const stepLimit = 0.17 + 0.75 * Math.hypot(x - oldX, z - oldZ);
+    if (grounded ? rise > stepLimit : support > oldY + 0.02) return false;
+    return !blocked(x, z, grounded ? Math.max(support, oldY - 0.1) : oldY);
 }
 
 function jump() {
@@ -3111,18 +3134,24 @@ function updatePlayer(dt) {
         1 - Math.exp(-dt * 12)
     );
 
+    const { x, y, z } = player.position;
     if (!grounded) {
         verticalVelocity -= 19 * dt;
-        player.position.y += verticalVelocity * dt;
+        const nextY = y + verticalVelocity * dt;
+        if (verticalVelocity > 0 && campusCollision?.intersects(x, z, nextY, 0.4)) {
+            verticalVelocity = 0;
+        } else {
+            player.position.y = nextY;
+        }
 
-        const gy = H(player.position.x, player.position.z);
-        if (player.position.y <= gy) {
+        const gy = standingHeight(x, z, y + 0.02);
+        if (verticalVelocity <= 0 && player.position.y <= gy) {
             player.position.y = gy;
             verticalVelocity = 0;
             grounded = true;
         }
     } else {
-        const gy = H(player.position.x, player.position.z);
+        const gy = standingHeight(x, z, y + 0.04);
         if (player.position.y - gy > 0.6) {
             grounded = false;
             verticalVelocity = 0;

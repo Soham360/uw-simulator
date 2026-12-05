@@ -55,6 +55,8 @@ The remodeled elevations were checked against UW's Suzzallo restoration photos, 
 
 Red Square and Quad approach stairs share one profile for their drawn treads, approach surfaces, and walking heights. LiDAR provides the landing elevations. Photos and mapped paths inform widths, flight splits, and riser counts. [Kane Hall entrance](https://www.washington.edu/admin/ada/227-l.jpg) · [Kane Hall accessibility](https://eventservices.uw.edu/resources/kane-hall-accessibility/) · [Memorial Way stair photograph](https://facilities.uw.edu/files/media/clf-final_complete-document-compressed.pdf#page=319) · [Suzzallo entrance photograph](https://www.gly.com/uw-seismic-improvements) · [Lower Pierce Lane steps](https://www.openstreetmap.org/way/445396671) · [Upper Pierce Lane steps](https://www.openstreetmap.org/way/343612259)
 
+Visible exterior geometry supplies collision for walls, trunks, benches, bollards, lamp posts, and railings. Authored stair treads and steps in the bundled campus model provide walking surfaces. Odegaard’s façade is seated into the measured grade, and the Pierce Lane stairs and bypass follow mapped routes. [UW Odegaard exterior photograph](https://artsci.washington.edu/news/2021-08/hello-campus-weve-missed-you) · [UW library access notes](https://lib.uw.edu/location/odegaard-undergraduate-library/) · [Quad northeast approach](https://www.openstreetmap.org/way/1465231925) · [Quad northeast upper flight](https://www.openstreetmap.org/way/56008697)
+
 ## Screenshots from earlier versions
 
 ![Red Square brick, ground level](shots/3-09-red-square-brick.jpg)
